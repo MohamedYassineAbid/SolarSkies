@@ -19,6 +19,7 @@ from deltalake import DeltaTable, write_deltalake
 
 from solarskies.bronze import bronze_uri
 from solarskies.config import S3Settings, s3_settings
+from solarskies.governance import Governance
 
 SITE_ID = "1730443"          # iSolarCloud ps_id, Faculté des Sciences Sfax
 CAPACITY_W = 1000.0          # 1 kWp (from the API)
@@ -201,6 +202,7 @@ def run(
     silver: str | None = None,
     quarantine: str | None = None,
     reprocess: bool = False,
+    gov: Governance | None = None,
 ) -> SilverResult:
     s = settings or s3_settings()
     opts = s.storage_options
@@ -208,7 +210,8 @@ def run(
     silver = silver or s.table_uri(*SILVER_TABLE)
     quarantine = quarantine or s.table_uri(*QUARANTINE_TABLE)
 
-    bronze_table = DeltaTable(bronze, storage_options=opts).to_pyarrow_table()
+    bronze_dt = DeltaTable(bronze, storage_options=opts)
+    bronze_table = bronze_dt.to_pyarrow_table()
     all_batches = sorted(set(bronze_table.column("_batch_id").to_pylist()))
     done = set() if reprocess else _processed_batches([silver, quarantine], opts)
     todo = [b for b in all_batches if b not in done]
@@ -223,15 +226,35 @@ def run(
         bad = bad.set_column(bad.schema.get_field_index("_quarantined_at"), "_quarantined_at",
                              pa.array([datetime.now(timezone.utc)] * bad.num_rows, pa.timestamp("us", tz="UTC")))
     result.silver_version = _merge_new_rows(silver, good, KEY, opts, ["month"])
-    _merge_new_rows(quarantine, bad, (*KEY, "_batch_id"), opts, ["month"])
+    quarantine_version = _merge_new_rows(quarantine, bad, (*KEY, "_batch_id"), opts, ["month"])
     result.silver_rows, result.quarantine_rows, result.rule_counts = good.num_rows, bad.num_rows, counts
+    if gov:
+        _log(gov, bronze, bronze_dt.version(), silver, result.silver_version, quarantine, quarantine_version,
+             good, bad, todo)
     return result
+
+
+def _log(gov, bronze, bronze_v, silver, silver_v, quarantine, quarantine_v, good, bad, batches) -> None:
+    con = duckdb.connect()
+    con.register("good", good.select(["_batch_id"]))
+    con.register("bad", bad.select(["_batch_id", "failed_rules"]))
+    checked = dict(con.sql(
+        "SELECT _batch_id, count(*) FROM (SELECT _batch_id FROM good UNION ALL SELECT _batch_id FROM bad) GROUP BY 1"
+    ).fetchall())
+    failed = {(b, r): n for b, r, n in con.sql(
+        "SELECT _batch_id, r, count(*) FROM (SELECT _batch_id, unnest(failed_rules) r FROM bad) GROUP BY 1, 2"
+    ).fetchall()}
+    gov.lineage("silver", target=silver, target_version=silver_v, rows=good.num_rows, batches=batches,
+                source=bronze, source_version=bronze_v, mode="MERGE new rows on site_id, ts_utc")
+    gov.lineage("quarantine", target=quarantine, target_version=quarantine_v, rows=bad.num_rows, batches=batches,
+                source=bronze, source_version=bronze_v)
+    gov.quality(checked, failed, RULES)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Bronze -> Silver + Quarantine")
     ap.add_argument("--reprocess", action="store_true", help="re-run every Bronze batch (MERGE still inserts only new keys)")
-    r = run(reprocess=ap.parse_args().reprocess)
+    r = run(reprocess=ap.parse_args().reprocess, gov=Governance())
     if not r.batches:
         print(f"nothing new in Bronze; silver version={r.silver_version}")
         return

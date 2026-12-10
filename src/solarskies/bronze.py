@@ -17,6 +17,7 @@ import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
 from solarskies.config import S3Settings, s3_settings
+from solarskies.governance import Governance
 from solarskies.sources import BATCHES, Batch, read_batch
 from solarskies.storage import ensure_bucket
 
@@ -60,6 +61,7 @@ def load_batch(
     settings: S3Settings | None = None,
     force: bool = False,
     ingested_at: datetime | None = None,
+    gov: Governance | None = None,
 ) -> LoadResult:
     s = settings or s3_settings()
     uri = uri or bronze_uri(s)
@@ -84,6 +86,9 @@ def load_batch(
         )
         action = "loaded"
     version = DeltaTable(uri, storage_options=opts).version()
+    if gov:
+        gov.lineage("bronze", target=uri, target_version=version, rows=data.num_rows, batches=[b.batch_id],
+                    source=f"file://data/raw/{b.source_file}", action=action, schema_version=b.schema_version)
     return LoadResult(b.batch_id, action, data.num_rows, version)
 
 
@@ -92,17 +97,18 @@ def load_all(
     uri: str | None = None,
     settings: S3Settings | None = None,
     force: bool = False,
+    gov: Governance | None = None,
 ) -> list[LoadResult]:
     s = settings or s3_settings()
     ensure_bucket(settings=s)
-    return [load_batch(b, uri=uri, settings=s, force=force) for b in (batches or BATCHES)]
+    return [load_batch(b, uri=uri, settings=s, force=force, gov=gov) for b in (batches or BATCHES)]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Load monthly batches into Bronze")
     ap.add_argument("--force", action="store_true", help="replace batches already loaded")
     args = ap.parse_args()
-    for r in load_all(force=args.force):
+    for r in load_all(force=args.force, gov=Governance()):
         print(f"{r.batch_id}  {r.action:<8}  rows={r.rows:<4}  version={r.version}")
 
 

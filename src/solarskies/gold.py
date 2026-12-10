@@ -22,6 +22,7 @@ import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
 from solarskies.config import S3Settings, s3_settings
+from solarskies.governance import Governance
 from solarskies.silver import CAPACITY_W, QUARANTINE_TABLE, SILVER_TABLE
 
 CAPACITY_KWP = CAPACITY_W / 1000
@@ -112,6 +113,7 @@ def run(
     silver: str | None = None,
     quarantine: str | None = None,
     gold_prefix: tuple[str, ...] = ("gold",),
+    gov: Governance | None = None,
 ) -> dict[str, int]:
     """Recompute the given months (default: all in Silver) and overwrite only those partitions."""
     s = settings or s3_settings()
@@ -119,7 +121,8 @@ def run(
     silver = silver or s.table_uri(*SILVER_TABLE)
     quarantine = quarantine or s.table_uri(*QUARANTINE_TABLE)
 
-    sv = DeltaTable(silver, storage_options=opts).to_pyarrow_table()
+    silver_dt = DeltaTable(silver, storage_options=opts)
+    sv = silver_dt.to_pyarrow_table()
     qt = (DeltaTable(quarantine, storage_options=opts).to_pyarrow_table()
           if DeltaTable.is_deltatable(quarantine, storage_options=opts) else None)
     months = sorted(months or set(sv.column("month").to_pylist()))
@@ -137,13 +140,16 @@ def run(
                 write_deltalake(uri, part, mode="overwrite", predicate=f"month = '{month}'",
                                 partition_by=["month"], storage_options=opts)
         versions[name] = DeltaTable(uri, storage_options=opts).version()
+        if gov:
+            gov.lineage("gold", target=uri, target_version=versions[name], rows=table.num_rows, batches=months,
+                        source=silver, source_version=silver_dt.version(), mode="overwrite by month")
     return versions
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Silver -> Gold (overwrite by month)")
     ap.add_argument("--month", action="append", help="month to recompute, e.g. 2026-07 (repeatable)")
-    for name, version in run(months=ap.parse_args().month).items():
+    for name, version in run(months=ap.parse_args().month, gov=Governance()).items():
         print(f"gold/{name:<18} version={version}")
 
 
