@@ -9,6 +9,7 @@ dependencies = [
     "pyarrow==26.0.1",
     "boto3",
     "requests",
+    "confluent-kafka",
     "python-dotenv",
     "pandas",
     "openpyxl",

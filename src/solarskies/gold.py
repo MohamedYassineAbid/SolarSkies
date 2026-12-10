@@ -30,6 +30,12 @@ DAYLIGHT_WM2 = 50
 
 MARTS: dict[str, str] = {
     "daily_yield": f"""
+        WITH q AS (
+            SELECT ts_local::DATE AS day,
+                count(*) AS quarantined_hours,
+                count(*) FILTER (WHERE list_contains(failed_rules, 'pv_missing_daylight')) AS missing_daylight_hours
+            FROM quarantine GROUP BY 1
+        ), d AS (
         SELECT
             site_id, month,
             ts_local::DATE                                         AS day,
@@ -45,6 +51,12 @@ MARTS: dict[str, str] = {
             bool_or(aq_extreme)                                    AS aq_extreme_day
         FROM silver
         GROUP BY ALL
+        )
+        SELECT d.*,
+            coalesce(q.quarantined_hours, 0)                       AS quarantined_hours,
+            coalesce(q.missing_daylight_hours, 0)                  AS missing_daylight_hours,
+            coalesce(q.missing_daylight_hours, 0) >= 3             AS inverter_outage
+        FROM d LEFT JOIN q USING (day)
     """,
     "weather_vs_pv": f"""
         SELECT
@@ -76,14 +88,16 @@ MARTS: dict[str, str] = {
                 count(DISTINCT ts_local::DATE)                     AS days
             FROM silver GROUP BY ALL
         ), q AS (
-            SELECT site_id, month, count(*) AS quarantined_hours FROM quarantine GROUP BY ALL
+            SELECT site_id, month, count(*) AS quarantined_hours,
+                count(*) FILTER (WHERE list_contains(failed_rules, 'pv_missing_daylight')) AS missing_daylight_hours
+            FROM quarantine GROUP BY ALL
         )
         SELECT
             s.site_id, s.month, s.days,
             round(s.energy_kwh, 3)                                 AS energy_kwh,
             round(s.insolation_kwh_m2, 3)                          AS insolation_kwh_m2,
             round(s.energy_kwh / nullif({CAPACITY_KWP} * s.insolation_kwh_m2, 0), 4) AS pr_ghi,
-            round(s.daylight_measured / nullif(s.daylight_hours, 0), 4) AS availability,
+            round(s.daylight_measured / nullif(s.daylight_hours + coalesce(q.missing_daylight_hours, 0), 0), 4) AS availability,
             s.imputed_hours, s.filled_hours,
             coalesce(q.quarantined_hours, 0)                       AS quarantined_hours
         FROM s LEFT JOIN q USING (site_id, month)
@@ -101,7 +115,8 @@ def compute(silver: pa.Table, quarantine: pa.Table | None = None) -> dict[str, p
     con.execute("SET TimeZone = 'UTC'")
     con.register("silver", silver)
     if quarantine is None or quarantine.num_rows == 0:
-        con.execute("CREATE TEMP TABLE quarantine (site_id VARCHAR, month VARCHAR)")
+        con.execute("CREATE TEMP TABLE quarantine (site_id VARCHAR, month VARCHAR, ts_local TIMESTAMP, "
+                    "failed_rules VARCHAR[])")
     else:
         con.register("quarantine", quarantine)
     return {name: con.sql(f"SELECT * FROM ({sql}) ORDER BY ALL").to_arrow_table() for name, sql in MARTS.items()}
@@ -138,7 +153,7 @@ def run(
                 write_deltalake(uri, part, mode="append", partition_by=["month"], storage_options=opts)
             else:
                 write_deltalake(uri, part, mode="overwrite", predicate=f"month = '{month}'",
-                                partition_by=["month"], storage_options=opts)
+                                partition_by=["month"], schema_mode="merge", storage_options=opts)
         versions[name] = DeltaTable(uri, storage_options=opts).version()
         if gov:
             gov.lineage("gold", target=uri, target_version=versions[name], rows=table.num_rows, batches=months,
