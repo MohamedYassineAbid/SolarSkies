@@ -117,7 +117,8 @@ flowchart TD
 | T0 | ✅ done: git repo, `docker-compose.yml` (SeaweedFS 4.48), Python 3.13 venv via uv, pinned stack. `test_s3_roundtrip` 3/3 pass |
 | T1 | ✅ done: `sources.py` (typed reader, batches 01–06 from before-AYS, 07–08 from after-AYS), `docs/data-dictionary.md`. `test_schema`, `test_counts` + 4 more: 20/20 pass |
 | T2 | ✅ done: `bronze.py` → `s3://solarskies/bronze/pv_hourly`, 5,832 rows, 8 partitions by `_batch_id`, versions 0–7. Reload skips (idempotent), `--force` replaces one partition, `PV_imputed` merged in at v6. 6/6 tests pass |
-| T4 | ⏳ next: Silver + quality rules |
+| T4 | ✅ done: `silver.py` → `silver/pv_hourly` (5,731 rows, by month) + `silver/quarantine` (101 rows). 7 rules (61 daylight PV missing, 36 V×I inconsistent, 3 rain, 1 PV without sun). MERGE on `site_id + ts_utc`, new rows only; incremental by batch. Night/low-light PV filled with 0 and flagged; hourly rain derived. 20/20 tests pass |
+| T5 | ⏳ next: Gold marts |
 | T3 | 🟡 almost unblocked: login works, `ps_key` known; point mapping on 11/12 in daylight |
 | others | not started |
 
