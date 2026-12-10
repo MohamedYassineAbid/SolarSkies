@@ -1,17 +1,18 @@
 # SolarSkies: data catalog
 
-Generated 2026-12-10 21:38 UTC by `python -m solarskies.governance`.
+Generated 2026-12-10 22:03 UTC by `python -m solarskies.governance`.
 
 | Table | Version | Rows | Files | Partitions | Columns | Constraints | Last operation |
 |---|---|---|---|---|---|---|---|
 | `bronze/pv_hourly` | 7 | 5,832 | 8 | _batch_id | 30 | - | WRITE |
+| `bronze/pv_live` | 0 | 1 | 1 | _ingest_date | 12 | - | WRITE |
 | `demo/check_constraint` | 1 | 743 | 1 | - | 34 | `pv_total_w >= 0` | ADD CONSTRAINT |
 | `demo/gdpr_vacuum` | 3 | 719 | 1 | - | 34 | - | VACUUM END |
 | `demo/merge_correction` | 1 | 694 | 1 | - | 34 | - | MERGE |
 | `demo/optimize_zorder` | 30 | 2,185 | 3 | month | 34 | - | OPTIMIZE |
 | `demo/schema_evolution` | 1 | 1,464 | 2 | - | 30 | - | WRITE |
 | `demo/time_travel` | 3 | 744 | 1 | _batch_id | 29 | - | RESTORE |
-| `gold/daily_yield` | 7 | 243 | 8 | month | 13 | - | WRITE |
+| `gold/daily_yield` | 7 | 243 | 8 | month | 16 | - | WRITE |
 | `gold/performance_ratio` | 7 | 8 | 8 | month | 10 | - | WRITE |
 | `gold/weather_vs_pv` | 7 | 80 | 8 | month | 10 | - | WRITE |
 | `governance/lineage` | 12 | 13 | 13 | - | 10 | - | WRITE |
@@ -82,6 +83,35 @@ Generated 2026-12-10 21:38 UTC by `python -m solarskies.governance`.
 - `_batch_id`: arro3.core.DataType<Utf8>
 
 - `PV_imputed`: arro3.core.DataType<Int8>
+
+
+</details>
+
+<details><summary><code>bronze/pv_live</code></summary>
+
+- `ps_key`: arro3.core.DataType<Utf8>
+
+- `ps_id`: arro3.core.DataType<Int64>
+
+- `device_time`: arro3.core.DataType<Timestamp(µs)>
+
+- `dev_fault_status`: arro3.core.DataType<Int64>
+
+- `polled_at`: arro3.core.DataType<Timestamp(µs, "UTC")>
+
+- `points_json`: arro3.core.DataType<Utf8>
+
+- `_batch_id`: arro3.core.DataType<Utf8>
+
+- `_source_file`: arro3.core.DataType<Utf8>
+
+- `_ingested_at`: arro3.core.DataType<Timestamp(µs, "UTC")>
+
+- `_kafka_partition`: arro3.core.DataType<Int32>
+
+- `_kafka_offset`: arro3.core.DataType<Int64>
+
+- `_ingest_date`: arro3.core.DataType<Utf8>
 
 
 </details>
@@ -533,6 +563,12 @@ Generated 2026-12-10 21:38 UTC by `python -m solarskies.governance`.
 - `pm10_avg`: arro3.core.DataType<Float64>
 
 - `aq_extreme_day`: arro3.core.DataType<Boolean>
+
+- `quarantined_hours`: arro3.core.DataType<Int64>
+
+- `missing_daylight_hours`: arro3.core.DataType<Int64>
+
+- `inverter_outage`: arro3.core.DataType<Boolean>
 
 
 </details>

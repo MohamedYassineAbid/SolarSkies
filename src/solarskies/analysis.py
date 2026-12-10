@@ -23,6 +23,7 @@ from solarskies.silver import SILVER_TABLE
 
 QUESTIONS_DIR = ROOT / "sql" / "questions"
 DUCKDB_FILE = ROOT / "data" / "solarskies.duckdb"
+STORAGE_VERSION = "v1.1.0"
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,8 @@ def publish_duckdb(tables: dict[str, pa.Table], path: Path = DUCKDB_FILE) -> Pat
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp.duckdb")
     tmp.unlink(missing_ok=True)
-    con = duckdb.connect(str(tmp))
+    # v1.1 storage format: readable by Superset's DuckDB 1.x client (its image runs Python 3.10).
+    con = duckdb.connect(str(tmp), config={"storage_compatibility_version": STORAGE_VERSION})
     for name, table in tables.items():
         con.register("_src", table)
         con.execute(f'CREATE TABLE "{name}" AS SELECT * FROM _src')

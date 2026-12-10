@@ -121,8 +121,9 @@ flowchart TD
 | T5 | ✅ done: `gold.py` → `gold/daily_yield` (243 rows), `gold/weather_vs_pv` (80), `gold/performance_ratio` (8), DuckDB SQL, overwrite by `month` partition. 4/4 tests pass (reconcile with Silver, one row per day, PR range, single-month overwrite) |
 | T6 | ✅ done: `python -m solarskies.demos [1-6]`, one script each under `demos/`, each on its own table in `demo/`. 1 schema evolution (SchemaMismatchError without merge), 2 MERGE correction with reason/ticket in history, 3 GDPR DELETE + VACUUM (v0 unreadable after), 4 CHECK `pv_total_w >= 0` rejects −5, 5 history + time travel by version/timestamp + RESTORE, 6 Z-order 32 → 3 files, same data. `test_demo_1…6` pass |
 | T7 | ✅ done: `governance.py` → `governance/lineage` (one row per write: source@version → target@version, batches), `governance/quality` (batch × rule: checked, failed, %), `governance/catalog` + `docs/catalog.md` (every table, schema, version, constraints). `python -m solarskies.pipeline [--reset]` runs everything. 3/3 tests pass |
-| T8 | ⏳ next: SQL questions + Superset |
-| T3 | 🟡 almost unblocked: login works, `ps_key` known; point mapping on 11/12 in daylight |
+| T8 | ✅ done: 8 questions (`sql/questions/`, answers in `docs/questions.md`), DuckDB snapshot `data/solarskies.duckdb`, Superset dashboard (7 charts) built by `solarskies.dashboard`. `test_questions`, `test_superset_health` + 7 more pass |
+| T9 | 🟡 install guide PDF (6 pages) ✅, slides source (Marp, 20 slides) ✅, video script ✅. **Left:** export slides to PDF, record the 5-min video |
+| T3 | ✅ done: `stream/` poller → Redpanda `pv.raw` → writer → `bronze/pv_live` (MERGE on `ps_key + device_time`, offsets after commit). Ran end to end on the real API: 1 row, replay +0. `test_token_refresh`, `test_stream_replay` + 5 more pass. **Left:** map `pNN` points in daylight (`scripts/map_points.py`), then a Silver step for live rows |
 | others | not started |
 
 **Decisions (10/12, implementation start):**

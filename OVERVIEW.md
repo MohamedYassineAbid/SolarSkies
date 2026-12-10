@@ -1,7 +1,11 @@
 # SolarSkies: project overview
 
-> State on **10/12/2026** · deadline **15/12/2026** (5 days) · team of 2
-> This review covers everything in the repository. The repository holds plans and diagrams only. **No pipeline code, tests, data or git history exist yet.**
+> **Historical review, written on 10/12/2026 before any code existed.** The pipeline has since been built: see
+> [README.md](README.md) for what exists and how to run and test it, and [plan.md](plan.md) for the task status.
+> The gaps listed in §3.4 were resolved as follows: A1 one writer per table (`bronze/pv_live` is separate from
+> `bronze/pv_hourly`); A2 separate live table, mapping pending daylight probe; A3 key `site_id + ts_utc`;
+> A4 offsets committed after the Delta commit + MERGE; A5 Superset reads a read-only DuckDB snapshot;
+> A6 Redpanda capped at 512 MB; A7 one automatic re-login.
 
 **Contents**
 1. [Summary](#1-summary)

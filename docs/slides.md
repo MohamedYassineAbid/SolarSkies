@@ -174,14 +174,13 @@ A −5 W row is rejected, no new version
 
 Superset reads a **read-only DuckDB snapshot** of Gold: no lock between pipeline and dashboards.
 
-7 charts: total energy, monthly energy, daily energy vs insolation, heat effect, outage days,
-data reliability, PR by month.
+![h:480](dashboard.png)
 
 ---
 
 ## Tests: every task ends with a suite
 
-80+ tests: schema & counts · Bronze idempotency · one per quality rule · MERGE replay ·
+78 tests: schema & counts · Bronze idempotency · one per quality rule · MERGE replay ·
 Gold reconciliation · `test_demo_1…6` · catalog completeness · questions · token refresh · stream replay
 
 ```bash

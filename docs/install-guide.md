@@ -28,7 +28,7 @@ Two inputs feed the lakehouse:
 | Columnar memory | PyArrow | 26.0.1 | Typed reading of the CSV batches, exchange format |
 | SQL engine | DuckDB | 2.0.0 | Silver cleaning, Gold marts, business questions |
 | Stream buffer | Redpanda (Docker) | latest | Kafka-compatible topic `pv.raw`, no JVM |
-| Dashboards | Apache Superset + duckdb-engine | latest | Charts on the Gold tables |
+| Dashboards | Apache Superset + duckdb-engine | latest (DuckDB 1.5.6 client) | Charts on the Gold tables |
 | Language | Python (uv) | 3.13 | All pipeline code |
 
 Constraints respected: 100 % open source, runs on an 8 GB laptop, no Java and no Spark.
@@ -156,7 +156,9 @@ uv run python -m solarskies.dashboard
 
 Open the printed URL (http://127.0.0.1:8088), log in as `admin` with `SUPERSET_ADMIN_PASSWORD`, and
 open the dashboard *SolarSkies: PV production*. Superset opens the DuckDB file read-only, so the
-pipeline and the dashboards never lock each other.
+pipeline and the dashboards never lock each other. The Superset image runs Python 3.10, which DuckDB
+2.0 does not support, so Superset uses a DuckDB 1.5.6 client and the pipeline writes the snapshot in
+the v1.1 storage format.
 
 # 8. Live stream
 
@@ -174,7 +176,7 @@ uv run python -m solarskies.stream.writer      # one micro-batch every 300 s
 # 9. Tests
 
 ```bash
-uv run pytest                  # 80+ tests, about 30 s; SeaweedFS must be running
+uv run pytest                  # 78 tests, about 25 s; SeaweedFS must be running
 uv run pytest -m "not infra"   # tests that need no Docker
 ```
 

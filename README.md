@@ -42,6 +42,8 @@ flowchart LR
 | Dashboard | `src/solarskies/dashboard.py` | Superset database, datasets, 7 charts, 1 dashboard |
 | Stream | `src/solarskies/stream/` | poller → Redpanda `pv.raw` → writer → `bronze/pv_live` |
 
+![Dashboard](docs/dashboard.png)
+
 ## 2. Install (once)
 
 Needs Docker and [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
