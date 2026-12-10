@@ -118,7 +118,8 @@ flowchart TD
 | T1 | ✅ done: `sources.py` (typed reader, batches 01–06 from before-AYS, 07–08 from after-AYS), `docs/data-dictionary.md`. `test_schema`, `test_counts` + 4 more: 20/20 pass |
 | T2 | ✅ done: `bronze.py` → `s3://solarskies/bronze/pv_hourly`, 5,832 rows, 8 partitions by `_batch_id`, versions 0–7. Reload skips (idempotent), `--force` replaces one partition, `PV_imputed` merged in at v6. 6/6 tests pass |
 | T4 | ✅ done: `silver.py` → `silver/pv_hourly` (5,731 rows, by month) + `silver/quarantine` (101 rows). 7 rules (61 daylight PV missing, 36 V×I inconsistent, 3 rain, 1 PV without sun). MERGE on `site_id + ts_utc`, new rows only; incremental by batch. Night/low-light PV filled with 0 and flagged; hourly rain derived. 20/20 tests pass |
-| T5 | ⏳ next: Gold marts |
+| T5 | ✅ done: `gold.py` → `gold/daily_yield` (243 rows), `gold/weather_vs_pv` (80), `gold/performance_ratio` (8), DuckDB SQL, overwrite by `month` partition. 4/4 tests pass (reconcile with Silver, one row per day, PR range, single-month overwrite) |
+| T6 | ⏳ next: six Delta demos |
 | T3 | 🟡 almost unblocked: login works, `ps_key` known; point mapping on 11/12 in daylight |
 | others | not started |
 
@@ -129,6 +130,7 @@ flowchart TD
 - Batches 2026-01..06 come from the before-AYS files (schema v1), 07..08 from after-AYS (v2, + `PV_imputed`). Values are identical for Jan–Jun, so demo 1 gets a real schema change. The August xlsx is not used (Excel turned decimals into dates).
 - **Probe (10/12, 22:30):** login OK. One plant `ps_id 1730443` (1 kWp, GMT+1). One device: Sungrow S1000S-L **microinverter**, device type 55, `ps_key 1730443_55_1_1`. `getPVInverterRealTimeData` returns all points `p10…p304` (null at night, device offline after sunset); `getOpenPointInfo` has no catalog for type 55, so the points are mapped by matching daylight values to `PV1_*` / `PV2_*`.
 - **Redpanda confirmed (D1)**, with the fallback below.
+- **PR is computed against horizontal radiation (`pr_ghi`)**: the station's sensor is flat, the panels are tilted. Result: 1.69 in January → 0.78 in June. A true plane-of-array PR needs the **panel tilt and azimuth** (open question). Early finding: at 600–800 W/m², output per W/m² drops ~15 % from <20 °C to 30–40 °C. 2026-04-04 produced 0 kWh (outage?).
 - Fallback if T3 is not green by **13/12**: the poller writes micro-batches straight to Bronze, with no Redpanda.
 
 ## 6. Blockers
