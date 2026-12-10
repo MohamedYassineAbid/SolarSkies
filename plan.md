@@ -119,7 +119,8 @@ flowchart TD
 | T2 | ✅ done: `bronze.py` → `s3://solarskies/bronze/pv_hourly`, 5,832 rows, 8 partitions by `_batch_id`, versions 0–7. Reload skips (idempotent), `--force` replaces one partition, `PV_imputed` merged in at v6. 6/6 tests pass |
 | T4 | ✅ done: `silver.py` → `silver/pv_hourly` (5,731 rows, by month) + `silver/quarantine` (101 rows). 7 rules (61 daylight PV missing, 36 V×I inconsistent, 3 rain, 1 PV without sun). MERGE on `site_id + ts_utc`, new rows only; incremental by batch. Night/low-light PV filled with 0 and flagged; hourly rain derived. 20/20 tests pass |
 | T5 | ✅ done: `gold.py` → `gold/daily_yield` (243 rows), `gold/weather_vs_pv` (80), `gold/performance_ratio` (8), DuckDB SQL, overwrite by `month` partition. 4/4 tests pass (reconcile with Silver, one row per day, PR range, single-month overwrite) |
-| T6 | ⏳ next: six Delta demos |
+| T6 | ✅ done: `python -m solarskies.demos [1-6]`, one script each under `demos/`, each on its own table in `demo/`. 1 schema evolution (SchemaMismatchError without merge), 2 MERGE correction with reason/ticket in history, 3 GDPR DELETE + VACUUM (v0 unreadable after), 4 CHECK `pv_total_w >= 0` rejects −5, 5 history + time travel by version/timestamp + RESTORE, 6 Z-order 32 → 3 files, same data. `test_demo_1…6` pass |
+| T7 | ⏳ next: governance (lineage, quality log, catalog) |
 | T3 | 🟡 almost unblocked: login works, `ps_key` known; point mapping on 11/12 in daylight |
 | others | not started |
 

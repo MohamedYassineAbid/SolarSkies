@@ -28,3 +28,16 @@ def ensure_bucket(name: str | None = None, settings: S3Settings | None = None) -
     except ClientError:
         client.create_bucket(Bucket=bucket)
     return bucket
+
+
+def delete_prefix(prefix: str, settings: S3Settings | None = None) -> int:
+    """Delete every object under s3://<bucket>/<prefix>. Returns the number deleted."""
+    s = settings or s3_settings()
+    client = s3_client(s)
+    deleted = 0
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=s.bucket, Prefix=prefix.rstrip("/") + "/"):
+        keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
+        if keys:
+            client.delete_objects(Bucket=s.bucket, Delete={"Objects": keys})
+            deleted += len(keys)
+    return deleted

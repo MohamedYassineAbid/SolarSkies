@@ -21,7 +21,7 @@ def settings():
 
 def test_s3_roundtrip(settings):
     client = s3_client(settings)
-    key = f"_t0/{uuid.uuid4()}.txt"
+    key = f"_test/{uuid.uuid4()}.txt"
     client.put_object(Bucket=settings.bucket, Key=key, Body=b"solarskies")
     body = client.get_object(Bucket=settings.bucket, Key=key)["Body"].read()
     client.delete_object(Bucket=settings.bucket, Key=key)
@@ -29,7 +29,7 @@ def test_s3_roundtrip(settings):
 
 
 def test_delta_roundtrip(settings):
-    uri = settings.table_uri("_t0", f"delta_{uuid.uuid4().hex}")
+    uri = settings.table_uri("_test", f"delta_{uuid.uuid4().hex}")
     data = pa.table({"id": [1, 2, 3], "pv_w": [0.0, 120.5, 340.0]})
     write_deltalake(uri, data, storage_options=settings.storage_options)
     write_deltalake(uri, data, mode="append", storage_options=settings.storage_options)
