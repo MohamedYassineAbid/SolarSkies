@@ -1,0 +1,140 @@
+# SolarSkies: plan
+
+Deadline: **15/12/2026** · Team: 2 · Stack: SeaweedFS, Delta (deltalake 1.6.6), DuckDB 2.0.0, PyArrow 26.0.1, Python 3.11–3.13, Redpanda, Apache Superset
+
+![Architecture](docs/architecture.png)
+
+## 1. Goal
+
+```mermaid
+flowchart LR
+    A[iSolarCloud OpenAPI<br/>REST poll] --> S[Stream path]
+    B[Monthly files<br/>2026-01..08] --> T[Batch path]
+    S --> L[(Bronze)]
+    T --> L
+    L --> M[(Silver)]
+    M --> G[(Gold)]
+    G --> Q[DuckDB SQL<br/>6-8 questions]
+    Q --> D[Superset<br/>dashboards]
+```
+
+Question: *How can SolarSkies decide on PV production from live and historical data, reliably, versioned and auditable?*
+
+## 2. Brief check
+
+```mermaid
+mindmap
+  root((Brief))
+    Batch
+      3+ monthly batches
+      APPEND / MERGE
+    Stream
+      live REST poll, every 5 min
+      micro-batch to bronze
+    Layers
+      bronze by _batch_id
+      silver 5+ rules, quarantine
+      gold 3+ marts, overwrite by partition
+    Demos x6
+      schema evolution
+      MERGE correction + audit
+      GDPR erasure + VACUUM
+      CHECK constraint
+      history
+      OPTIMIZE + Z-order
+    Deliverables
+      install PDF 4-8 p
+      slides 15-20
+      video 5 min
+    Dashboards
+      Superset on DuckDB
+```
+
+## 3. Architecture
+
+```mermaid
+flowchart LR
+    api["iSolarCloud OpenAPI<br/>gateway.isolarcloud.com.hk"] -->|"login, then poll real-time data"| prod["Poller<br/>Python requests"]
+    prod -->|"topic pv.raw"| rp[["Redpanda"]]
+    rp -->|micro-batch, APPEND| bronze
+    files["Monthly CSV/xlsx"] -->|batch load| bronze
+    bronze[("Bronze<br/>Delta")] -->|MERGE, new rows only| silver[("Silver<br/>+ quarantine")]
+    silver -->|overwrite by partition| gold[("Gold<br/>3+ marts")]
+    gold --> duck["DuckDB"]
+    duck --> sup["Superset<br/>dashboards"]
+    silver -.-> qlog{{"quality log"}}
+    bronze -.-> lin{{"lineage log"}}
+    gold -.-> cat{{"catalog"}}
+```
+
+**Open decision:** Kafka is in the brief's image but **not** in the brief. Kafka needs Java, and the brief rules Java out. Pick one:
+
+| Option | Fit | Decision |
+|---|---|---|
+| Redpanda (Kafka API, no JVM) | stream story kept, brief respected | **chosen in the diagram, to confirm** |
+| Micro-batch poller only | simplest | fallback |
+| Kafka | breaks "no Java" | only with written OK from professor |
+
+**Decisions (10/12):**
+- Live source is the iSolarCloud **OpenAPI (REST)**, as in `script.py`: login → token → `getPowerStationList` → `getDeviceList` → `getPVInverterRealTimeData`. MQTT is dropped, and with it the RSA key, the topic format and the decryption steps.
+- **Apache Superset** is added for dashboards. It reads DuckDB through `duckdb-engine`. It is Python, so the no-Java rule holds.
+
+## 4. Tasks (each one ends with a test suite)
+
+```mermaid
+flowchart TD
+    T0[T0 Setup] --> T1[T1 Data dictionary]
+    T1 --> T2[T2 Bronze batch]
+    T1 --> T3[T3 Stream ingest]
+    T2 --> T4[T4 Silver + quality]
+    T3 --> T4
+    T4 --> T5[T5 Gold marts]
+    T5 --> T6[T6 Six demos]
+    T4 --> T7[T7 Governance]
+    T5 --> T8[T8 Analysis]
+    T6 --> T9[T9 Deliverables]
+    T7 --> T9
+    T8 --> T9
+```
+
+| # | Task | Done when | Test suite |
+|---|---|---|---|
+| T0 | Setup: venv, SeaweedFS in Docker, `.env.example`, private repo | S3 put/get works | `test_s3_roundtrip` |
+| T1 | Data: pick source (after AYS FINAL), dictionary, 8 monthly batches | row counts and schema match | `test_schema`, `test_counts` |
+| T2 | Bronze: batch load, `_source_file`, `_ingested_at`, `_batch_id` | reload is idempotent | `test_bronze_idempotent` |
+| T3 | Stream: REST poller → Redpanda → bronze micro-batches | replay adds 0 duplicates, expired token renews | `test_stream_replay` (mock API + broker), `test_token_refresh` |
+| T4 | Silver: 5+ rules, quarantine, MERGE on technical id | bad rows quarantined, MERGE repeatable | one test per rule, `test_merge` |
+| T5 | Gold: 3+ marts, overwrite by partition | totals equal silver | `test_gold_reconcile` |
+| T6 | Six demos, one script each | each asserts its expected result | `test_demo_1` … `test_demo_6` |
+| T7 | Quality log, lineage log, auto catalog | every table listed | `test_catalog_complete` |
+| T8 | 6–8 SQL questions + Superset dashboard on DuckDB | results match expected, dashboard loads | `test_questions`, `test_superset_health` |
+| T9 | Install PDF, slides, video | checklist passes | manual review |
+
+## 5. Status (10/12)
+
+| # | State |
+|---|---|
+| T0 | ✅ done: git repo, `docker-compose.yml` (SeaweedFS 4.48), Python 3.13 venv via uv, pinned stack. `test_s3_roundtrip` 3/3 pass |
+| T1 | ✅ done: `sources.py` (typed reader, batches 01–06 from before-AYS, 07–08 from after-AYS), `docs/data-dictionary.md`. `test_schema`, `test_counts` + 4 more: 20/20 pass |
+| T2 | ⏳ next: Bronze batch load |
+| T3 | ⛔ blocked (section 6) |
+| others | not started |
+
+**Decisions (10/12, implementation start):**
+- The batch path (T0–T2, T4–T8) starts now. Section 6 blocks only the stream (T3).
+- Python 3.13 via `uv`; the machine has only 3.14, outside the brief's 3.11–3.13.
+- Delta on SeaweedFS uses `AWS_S3_ALLOW_UNSAFE_RENAME`, so **only one writer per table at a time**. The batch loader and the stream writer must not commit to Bronze concurrently.
+- Batches 2026-01..06 come from the before-AYS files (schema v1), 07..08 from after-AYS (v2, + `PV_imputed`). Values are identical for Jan–Jun, so demo 1 gets a real schema change. The August xlsx is not used (Excel turned decimals into dates).
+- Fallback if T3 is not green by **13/12**: the poller writes micro-batches straight to Bronze, with no Redpanda.
+
+## 6. Blockers
+
+```mermaid
+flowchart LR
+    B1[appkey, access key, account in .env<br/>rotate: they were in plain text] --> GO
+    B2[ps_key and point ids to poll<br/>from getDeviceList] --> GO
+    D1[confirm Redpanda] --> GO
+    GO((start build))
+```
+
+Credentials go in `.env` only. They are never committed.

@@ -1,0 +1,11 @@
+.env
+*.key
+__pycache__/
+.venv/
+data/raw/
+data/
+*.duckdb
+*.duckdb.wal
+.pytest_cache/
+superset_home/
+chat-export.md
