@@ -76,7 +76,7 @@ flowchart LR
 Technical id for the Silver MERGE: `site_id + ts_utc`, where `site_id` is a constant for this plant and `ts_utc` is `Timestamp` converted from Africa/Tunis.
 
 ## 4. Open questions for the data owner
-1. Is `Timestamp` local time or UTC? The PV values become non-null around 06:00–07:00 and null again around 19:00, which fits local time.
+1. ~~Local time or UTC?~~ **Local time**: the plant is set to GMT+1 and the API's `device_time` is local.
 2. What does AYS stand for, and how were the 37 values filled in?
 3. `Rain_mm` is a running total per rain event. What resets it, and is the unit mm or 0.1 mm? 402 mm on 20/01 is far above Sfax's yearly rainfall.
-4. What is the plant's rated capacity (kWp)? Peak output is 903 W, so roughly 1 kWp.
+4. ~~Capacity?~~ **1 kWp** (from the API), one Sungrow S1000S-L microinverter with 2 inputs (= PV1, PV2).

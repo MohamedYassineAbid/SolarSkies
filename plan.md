@@ -116,8 +116,9 @@ flowchart TD
 |---|---|
 | T0 | ✅ done: git repo, `docker-compose.yml` (SeaweedFS 4.48), Python 3.13 venv via uv, pinned stack. `test_s3_roundtrip` 3/3 pass |
 | T1 | ✅ done: `sources.py` (typed reader, batches 01–06 from before-AYS, 07–08 from after-AYS), `docs/data-dictionary.md`. `test_schema`, `test_counts` + 4 more: 20/20 pass |
-| T2 | ⏳ next: Bronze batch load |
-| T3 | ⛔ blocked (section 6) |
+| T2 | ✅ done: `bronze.py` → `s3://solarskies/bronze/pv_hourly`, 5,832 rows, 8 partitions by `_batch_id`, versions 0–7. Reload skips (idempotent), `--force` replaces one partition, `PV_imputed` merged in at v6. 6/6 tests pass |
+| T4 | ⏳ next: Silver + quality rules |
+| T3 | 🟡 almost unblocked: login works, `ps_key` known; point mapping on 11/12 in daylight |
 | others | not started |
 
 **Decisions (10/12, implementation start):**
@@ -125,15 +126,17 @@ flowchart TD
 - Python 3.13 via `uv`; the machine has only 3.14, outside the brief's 3.11–3.13.
 - Delta on SeaweedFS uses `AWS_S3_ALLOW_UNSAFE_RENAME`, so **only one writer per table at a time**. The batch loader and the stream writer must not commit to Bronze concurrently.
 - Batches 2026-01..06 come from the before-AYS files (schema v1), 07..08 from after-AYS (v2, + `PV_imputed`). Values are identical for Jan–Jun, so demo 1 gets a real schema change. The August xlsx is not used (Excel turned decimals into dates).
+- **Probe (10/12, 22:30):** login OK. One plant `ps_id 1730443` (1 kWp, GMT+1). One device: Sungrow S1000S-L **microinverter**, device type 55, `ps_key 1730443_55_1_1`. `getPVInverterRealTimeData` returns all points `p10…p304` (null at night, device offline after sunset); `getOpenPointInfo` has no catalog for type 55, so the points are mapped by matching daylight values to `PV1_*` / `PV2_*`.
+- **Redpanda confirmed (D1)**, with the fallback below.
 - Fallback if T3 is not green by **13/12**: the poller writes micro-batches straight to Bronze, with no Redpanda.
 
 ## 6. Blockers
 
 ```mermaid
 flowchart LR
-    B1[appkey, access key, account in .env<br/>rotate: they were in plain text] --> GO
-    B2[ps_key and point ids to poll<br/>from getDeviceList] --> GO
-    D1[confirm Redpanda] --> GO
+    B1["🟡 creds in .env<br/>rotate: they were in plain text"] --> GO
+    B2["🟡 ps_key = 1730443_55_1_1<br/>point ids: map in daylight"] --> GO
+    D1["✅ Redpanda confirmed"] --> GO
     GO((start build))
 ```
 
