@@ -62,7 +62,7 @@ GROUP = {"problem": "Context", "why": "Context", "architecture": "Architecture",
 
 
 def topbar(sid: str, n: int) -> str:
-    if sid == "title":
+    if sid in ("title", "thanks"):
         return ('<div class="tags"><span class="tagp solid">SOLARSKIES</span><span class="tagp">I3 Data Engineering</span>'
                 '<span class="tagp">Projet Data Lakehouse · 15/12/2026</span></div>')
     g = GROUP.get(sid) or ("Scenarios" if sid.startswith("scen") else "Demos" if sid.startswith("demo") else None)
@@ -588,6 +588,27 @@ same rows and totals: True</pre></div></div>""")
               "In short: the batch and live data of the plant become versioned, quality-checked tables and SQL answers, with open-source tools and no JVM. "
               "The plant produced 1,021 kWh from January to August. Outages, not weather, cost the most: nine days. 1.73 percent of the hours were "
               "quarantined, never silently dropped. Next steps: OAuth access for live values, the panel geometry for a true performance ratio, and alerts on outages."))
+
+    # thank you (same look as the title slide)
+    sun = (f'<svg width="460" height="460" viewBox="0 0 300 300" aria-label="A sketched sun">'
+           f'<circle cx="150" cy="150" r="78" fill="{ACC_FILL}" stroke="{ACC}" stroke-width="5"/>'
+           f'<g stroke="{INK}" stroke-width="4" stroke-linecap="round">'
+           + "".join(f'<line x1="{150 + 100 * c:.0f}" y1="{150 + 100 * s:.0f}" x2="{150 + 132 * c:.0f}" y2="{150 + 132 * s:.0f}"/>'
+                     for c, s in [(1, 0), (-1, 0), (0, 1), (0, -1), (.707, .707), (-.707, .707), (.707, -.707), (-.707, -.707)])
+           + "</g></svg>")
+    S.append(("thanks", f"""<div class="ts">
+<div class="ts-left">
+<p class="ts-kick a1">SOLARSKIES · DATA LAKEHOUSE</p>
+<h1 class="ts-title a1">Thank <span>you</span></h1>
+<div class="rule a1" style="width:640px"></div>
+<p class="ts-pitch a2">Questions? The code, the guide and the demo video are in the repository.</p>
+<div class="ts-team a3">{members}</div>
+<p class="ts-meta a3">github.com/MohamedYassineAbid/SolarSkies</p>
+</div>
+<div class="a2" style="margin:20px 60px 0 0">{sun}</div></div>""",
+              "Thank you for your attention. We are happy to take questions. Everything shown today is in the repository: "
+              "the code, the installation guide for Linux, macOS and Windows, this presentation and the demonstration video. "
+              "The annexes that follow hold the generated catalog, the contribution matrix and the AI usage declaration."))
 
     # annexes
     cat = [("bronze/pv_hourly", 7, "5,832", "_batch_id"), ("bronze/pv_live", 118, "119", "_ingest_date"),
