@@ -1,0 +1,27 @@
+{
+ "order": [
+  "01-title",
+  "02-problem",
+  "03-why",
+  "04-architecture",
+  "05-choices",
+  "06-risks",
+  "07-sources",
+  "08-bronze",
+  "09-silver",
+  "10-gold",
+  "11-rejects",
+  "12-scenarios-1",
+  "13-scenarios-2",
+  "14-scenarios-3",
+  "15-scenarios-4",
+  "16-demos-1",
+  "17-demos-2",
+  "18-demos-3",
+  "19-governance",
+  "20-conclusion",
+  "21-annex-catalog",
+  "22-annex-contributions",
+  "23-annex-ai"
+ ]
+}

@@ -1,0 +1,568 @@
+"""SolarSkies presentation in the sketch-deck style (paper, ink, one accent colour).
+
+Writes one HTML file per slide in scripts/sketchdeck/slides/ (with the speaker notes in <aside>),
+deck.json (slide order), deliverables/2-presentation-notes.md (the notes), and the PDF
+deliverables/2-presentation.pdf. Every number comes from docs/questions.md, the demo outputs and the
+governance tables.
+
+    uv run --no-project --with playwright python -I scripts/sketchdeck/build.py
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+OUT_PDF = ROOT / "deliverables" / "2-presentation.pdf"
+OUT_NOTES = ROOT / "deliverables" / "2-presentation-notes.md"
+TEAM = "Mohamed Yassine Abid · Ahmed Bensalah"
+FOOT = "SolarSkies · FSS · I3 Data Engineering"
+
+# palette (light blue, chosen by the team); deck.css holds the same values
+INK, GREY, SOFT, LINE = "#1E1E1E", "#6E6E6E", "#4A4A4A", "#9A9A9A"
+ACC, ACC_FILL, TITLE, ALERT, ALERT_FILL = "#1E8FD6", "#D8E9F1", "#14467A", "#C8433A", "#F3D9D6"
+K = "Kalam, cursive"
+M = "JetBrains Mono, monospace"
+
+
+# ---------------------------------------------------------------- helpers
+def arrow(w: int = 56, dashed: bool = False) -> str:
+    d = ' stroke-dasharray="8 8"' if dashed else ""
+    return (f'<svg class="arr" width="{w}" height="24" viewBox="0 0 {w} 24" aria-label="then">'
+            f'<line x1="2" y1="12" x2="{w - 6}" y2="12" stroke="{INK}" stroke-width="3"{d}/>'
+            f'<path d="M{w - 14} 5 L{w - 4} 12 L{w - 14} 19" fill="none" stroke="{INK}" stroke-width="3"/></svg>')
+
+
+def box(label: str, sub: str = "", hot: bool = False, w: int = 220, h: int = 96) -> str:
+    s = f'<br><span class="g">{sub}</span>' if sub else ""
+    return f'<div class="box{" hot" if hot else ""}" style="width:{w}px;height:{h}px"><p>{label}{s}</p></div>'
+
+
+def pipe(items, cls="pipe", **kw) -> str:
+    parts = []
+    for i, it in enumerate(items):
+        if i:
+            parts.append(arrow())
+        parts.append(box(*it, **kw) if isinstance(it, tuple) else box(it, **kw))
+    return f'<div class="{cls}">{"".join(parts)}</div>'
+
+
+def head(title: str, sub: str) -> str:
+    return f'<h1 class="title a1">{title}</h1>\n<div class="rule a1"></div>\n<p class="sub a1">{sub}</p>\n'
+
+
+def section(sid: str, n: int, body: str, notes: str) -> str:
+    return (f'<section id="{sid}" data-transition="fade">\n{body}\n'
+            f'<div class="foot"><p>{FOOT}</p><p>{n:02d}</p></div>\n<aside>{notes}</aside>\n</section>\n')
+
+
+def bars(vals, labels, w=800, h=320, hot=(), alert=(), fmt="{:g}", lo=0.0, hi=None, ref=None, ref_label=""):
+    """Bar chart in ink: one rectangle per value, hot bars in the accent, alert bars in the alert colour."""
+    hi = hi or max(vals) * 1.15
+    n, top, base = len(vals), 34, h - 40
+    bw = (w - 20) / n
+    out = [f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">',
+           f'<line x1="6" y1="{base}" x2="{w - 4}" y2="{base}" stroke="{INK}" stroke-width="3"/>']
+    for i, v in enumerate(vals):
+        x = 10 + i * bw + bw * 0.16
+        bh = max(2, (v - lo) / (hi - lo) * (base - top))
+        fill, stroke, txt = "#FFFFFF", INK, INK
+        if i in hot:
+            fill, stroke, txt = ACC_FILL, ACC, ACC
+        if i in alert:
+            fill, stroke, txt = ALERT_FILL, ALERT, ALERT
+        out.append(f'<rect x="{x:.0f}" y="{base - bh:.0f}" width="{bw * 0.68:.0f}" height="{bh:.0f}" rx="6" '
+                   f'fill="{fill}" stroke="{stroke}" stroke-width="3"/>')
+        out.append(f'<text x="{x + bw * 0.34:.0f}" y="{base - bh - 8:.0f}" text-anchor="middle" font-family="{K}" '
+                   f'font-weight="700" font-size="27" fill="{txt}">{fmt.format(v)}</text>')
+        out.append(f'<text x="{x + bw * 0.34:.0f}" y="{h - 10}" text-anchor="middle" font-family="{K}" '
+                   f'font-size="24" fill="{SOFT}">{labels[i]}</text>')
+    if ref is not None:
+        y = base - (ref - lo) / (hi - lo) * (base - top)
+        out.append(f'<line x1="6" y1="{y:.0f}" x2="{w - 4}" y2="{y:.0f}" stroke="{GREY}" stroke-width="2" stroke-dasharray="8 8"/>'
+                   f'<text x="{w - 8}" y="{y - 8:.0f}" text-anchor="end" font-family="{K}" font-size="22" fill="{GREY}">{ref_label}</text>')
+    return "".join(out) + "</svg>"
+
+
+def panel(q: str, title: str, chart: str, sql: str, result: str, limit: str, cls: str = "a2") -> str:
+    return (f'<div class="qp {cls}"><p class="qk">{q}</p><p class="qt">{title}</p>'
+            f'<p class="sql">{sql}</p>{chart}<p class="res">{result}</p>'
+            f'<div class="chip lim"><p>limit: {limit}</p></div></div>')
+
+
+def versions(steps, w=800, h=230):
+    """A row of version circles joined by arrows: (label under, text inside, kind) with kind in '', hot, alert."""
+    n = len(steps)
+    gap = (w - 230) / max(1, n - 1) if n > 1 else 0
+    out = [f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">']
+    for i, (inside, under, kind) in enumerate(steps):
+        x = 115 + i * gap if n > 1 else w / 2
+        stroke = {"hot": ACC, "alert": ALERT}.get(kind, INK)
+        fill = {"hot": ACC_FILL, "alert": ALERT_FILL}.get(kind, "#FFFFFF")
+        if i:
+            x0 = 115 + (i - 1) * gap + 56
+            out.append(f'<line x1="{x0:.0f}" y1="70" x2="{x - 60:.0f}" y2="70" stroke="{INK}" stroke-width="3"/>'
+                       f'<path d="M{x - 72:.0f} 62 L{x - 59:.0f} 70 L{x - 72:.0f} 78" fill="none" stroke="{INK}" stroke-width="3"/>')
+        out.append(f'<circle cx="{x:.0f}" cy="70" r="54" fill="{fill}" stroke="{stroke}" stroke-width="{5 if kind else 3}"/>'
+                   f'<text x="{x:.0f}" y="82" text-anchor="middle" font-family="{K}" font-weight="700" font-size="36" fill="{stroke}">{inside}</text>')
+        for j, line in enumerate(under.split("|")):
+            out.append(f'<text x="{x:.0f}" y="{164 + j * 34}" text-anchor="middle" font-family="{K}" font-size="30" fill="{SOFT}">{line}</text>')
+    return "".join(out) + "</svg>"
+
+
+EXTRA_CSS = f"""
+/* ---- SolarSkies additions (new class names only) ---- */
+@font-face{{font-family:Kalam;src:url(fonts/kalam-latin-300-normal.woff2) format("woff2");font-weight:300}}
+@font-face{{font-family:Kalam;src:url(fonts/kalam-latin-400-normal.woff2) format("woff2");font-weight:400}}
+@font-face{{font-family:Kalam;src:url(fonts/kalam-latin-700-normal.woff2) format("woff2");font-weight:700}}
+@font-face{{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2");font-weight:400}}
+@font-face{{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}}
+section {{ width:1920px; height:1080px; box-sizing:border-box; position:relative; overflow:hidden; page-break-after:always; }}
+aside {{ display:none; }}
+.box .g {{ color:var(--grey); font-size:28px; }} .box.hot .g {{ color:var(--accent); }}
+.pipe .box p {{ font-size:36px; }}
+.two {{ display:grid; grid-template-columns:1fr 1fr; gap:48px; margin-top:34px; }}
+.qp {{ display:flex; flex-direction:column; gap:8px; }}
+.qk {{ margin:0; font-family:'JetBrains Mono',monospace; font-size:24px; color:var(--accent); font-weight:600; }}
+.qt {{ margin:0; font-size:40px; line-height:1.1; font-weight:700; }}
+.sql {{ margin:0 0 6px; font-family:'JetBrains Mono',monospace; font-size:21px; color:var(--soft); }}
+.res {{ margin:0; font-size:34px; line-height:1.15; }} .res .hl {{ color:var(--accent); font-weight:700; }}
+.lim {{ align-self:flex-start; padding:6px 22px; border-width:2px; }} .lim p {{ font-size:26px; color:var(--grey); }}
+.cards {{ display:grid; gap:24px; margin-top:36px; }}
+.card {{ border:3px solid var(--ink); border-radius:18px; background:var(--card); padding:18px 26px; }}
+.card h3 {{ margin:0; font-size:38px; line-height:1.1; }} .card p {{ margin:6px 0 0; font-size:28px; line-height:1.25; color:var(--soft); }}
+.card.hot {{ border:5px solid var(--accent); background:var(--accent-fill); }} .card.hot h3 {{ color:var(--accent); }}
+.card.danger {{ border-color:var(--alert); }} .card.danger h3 {{ color:var(--alert); }}
+.card .m {{ font-family:'JetBrains Mono',monospace; font-size:24px; color:var(--ink); }}
+.frame-w {{ margin-top:30px; border:3px solid var(--line); border-radius:22px; background:#FFFFFF; padding:10px; }}
+table.sk {{ border-collapse:collapse; margin-top:26px; font-size:27px; background:#fff; border:3px solid var(--ink); }}
+table.sk th {{ text-align:left; font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:600; padding:6px 20px; border-bottom:3px solid var(--ink); }}
+table.sk td {{ padding:3px 20px; border-bottom:1px solid var(--line); }}
+table.sk td.m {{ font-family:'JetBrains Mono',monospace; font-size:22px; }}
+table.sk td.hl {{ color:var(--accent); font-weight:700; }}
+.demo-cap {{ margin:0; font-size:32px; line-height:1.2; }} .demo-cap .hl {{ color:var(--accent); font-weight:700; }}
+.stamp {{ color:var(--alert); font-weight:700; }}
+"""
+
+
+# ---------------------------------------------------------------- slides
+def slides() -> list[tuple[str, str, str]]:
+    S = []
+
+    # 01 title (brain pattern)
+    hero = f"""<svg width="1660" height="380" viewBox="0 0 1660 380" aria-label="A sun above a tilted solar panel; a dashed arrow labelled every hour goes to three stacked tables Bronze, Silver, Gold">
+<circle cx="120" cy="80" r="46" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<g stroke="{INK}" stroke-width="3" stroke-linecap="round">
+<line x1="120" y1="8" x2="120" y2="22"/><line x1="120" y1="138" x2="120" y2="152"/><line x1="48" y1="80" x2="62" y2="80"/><line x1="178" y1="80" x2="192" y2="80"/>
+<line x1="69" y1="29" x2="79" y2="39"/><line x1="161" y1="121" x2="171" y2="131"/><line x1="69" y1="131" x2="79" y2="121"/><line x1="161" y1="39" x2="171" y2="29"/></g>
+<path d="M60 330 L180 190 L420 190 L300 330 Z" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<g stroke="{SOFT}" stroke-width="2"><line x1="100" y1="283" x2="340" y2="283"/><line x1="140" y1="237" x2="380" y2="237"/>
+<line x1="140" y1="330" x2="260" y2="190"/><line x1="220" y1="330" x2="340" y2="190"/></g>
+<line x1="240" y1="330" x2="240" y2="372" stroke="{INK}" stroke-width="3"/><line x1="190" y1="372" x2="290" y2="372" stroke="{INK}" stroke-width="3"/>
+<text x="440" y="300" font-family="{K}" font-size="30" fill="{SOFT}">1 kWp · Sfax</text>
+<line x1="600" y1="200" x2="1050" y2="200" stroke="{INK}" stroke-width="3" stroke-dasharray="10 10"/>
+<path d="M1038 190 L1054 200 L1038 210" stroke="{INK}" stroke-width="3" fill="none"/>
+<text x="690" y="176" font-family="{K}" font-size="30" fill="{GREY}">every hour · 8 months + live</text>
+<rect x="1100" y="40" width="500" height="92" rx="18" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<text x="1350" y="98" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{INK}">Bronze · raw</text>
+<rect x="1100" y="150" width="500" height="92" rx="18" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<text x="1350" y="208" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{INK}">Silver · clean</text>
+<rect x="1100" y="260" width="500" height="92" rx="18" fill="{ACC_FILL}" stroke="{ACC}" stroke-width="5"/>
+<text x="1350" y="318" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{ACC}">Gold · answers</text>
+</svg>"""
+    S.append(("title", head("SolarSkies", f'A data lakehouse for the <span class="hl">solar plant</span> of the Faculty of Sciences of Sfax')
+              + f'<div class="hero a2" style="height:380px">{hero}</div>'
+              + f'<p class="cap pipe-cap a3">{TEAM} · I3 Data Engineering · 15/12/2026</p>',
+              "SolarSkies is our data lakehouse for the 1 kWp solar plant of the Faculty of Sciences of Sfax. "
+              "Hourly production, weather and air-quality data, eight months of it, plus a live feed from the inverter, "
+              "go through three layers of Delta tables: Bronze keeps the raw batches, Silver cleans and checks them, "
+              "Gold holds the business tables. Everything runs on a laptop, with open-source tools and no Java."))
+
+    # 02 problem (asks pattern: bubble + rule cards)
+    qs = ["monthly energy", "best and worst days", "heat effect", "dust effect", "rain effect",
+          "inverter outages", "data reliability", "performance ratio"]
+    qcards = "".join(f'<div class="rule-row{" danger" if i == 5 else ""}" style="padding:12px 22px"><p><span class="k">Q{i + 1}</span> {q}</p></div>'
+                     for i, q in enumerate(qs))
+    S.append(("problem", head("The question", 'Reliable, <span class="hl">historised</span>, auditable')
+              + f"""<div class="ask a2" style="gap:56px">
+<div class="chat" style="width:820px"><p class="who">the plant manager asks</p>
+<div class="bub final"><p style="font-size:38px;line-height:1.3">How can the Faculty of Sciences of Sfax monitor and explain its solar plant's production,
+from historical and live data, reliably, historised and auditable?</p></div>
+<p class="cap" style="margin-top:10px">5,832 hourly rows · 8 monthly batches · 1 live feed</p></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;width:780px">{qcards}</div></div>""",
+              "Our problem statement follows the brief's model. It breaks down into eight business questions, Q1 to Q8: "
+              "monthly energy per kWp, best and worst days, the effect of heat, dust and rain at equal sunlight, inverter outages, "
+              "how reliable each month's data is, and the performance ratio. Q6, the outages, is our key scenario: it is in red here "
+              "because it is a problem for the plant."))
+
+    # 03 why a lakehouse (safety pattern: check rows)
+    chk = f'<svg viewBox="0 0 24 24" width="52" height="52" style="flex:none"><path d="M5 12l5 5L20 7" fill="none" stroke="{ACC}" stroke-width="3"/></svg>'
+    rows = [("batches arrive every month", "APPEND by batch, reload skipped"),
+            ("values get corrected", "MERGE with reason and ticket"),
+            ("the format changes in July", "schema evolution, old rows read null"),
+            ("indoor readings may be erased", "DELETE + VACUUM, erasure register"),
+            ("every change must be explained", "versions, time travel, lineage")]
+    S.append(("why", head("Why a lakehouse", 'Files that <span class="hl">change</span> need tables that remember')
+              + '<div class="checks a2" style="margin-top:36px">'
+              + "".join(f'<div class="check">{chk}<p>{a} <span class="g">→ {b}</span></p></div>' for a, b in rows) + "</div>",
+              "The brief asks for a context that justifies a lakehouse, and ours has all five needs. The monthly files arrive "
+              "in batches. The meter can re-send a corrected value. In July the data owner added a column, PV_imputed. "
+              "The indoor sensor sits in an occupied office, so its readings reveal when someone is there: they may have to be erased. "
+              "And every number in a report must be traceable to the version that produced it."))
+
+    # 04 architecture (workflow pattern)
+    def b(x, y, w, h, t, sub="", hot=False, dash=False):
+        st = f'stroke="{ACC}" stroke-width="5" fill="{ACC_FILL}"' if hot else f'stroke="{INK}" stroke-width="3" fill="#FFFFFF"'
+        if dash:
+            st += ' stroke-dasharray="9 8"'
+        col = ACC if hot else INK
+        s = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" {st}/>'
+             f'<text x="{x + w / 2}" y="{y + (h / 2 if not sub else h / 2 - 6) + 10}" text-anchor="middle" font-family="{K}" font-weight="700" font-size="30" fill="{col}">{t}</text>')
+        if sub:
+            s += f'<text x="{x + w / 2}" y="{y + h / 2 + 30}" text-anchor="middle" font-family="{M}" font-size="17" fill="{SOFT}">{sub}</text>'
+        return s
+
+    def ar(x1, y1, x2, y2, dash=False, label=""):
+        d = ' stroke-dasharray="8 7"' if dash else ""
+        import math
+        a = math.atan2(y2 - y1, x2 - x1)
+        hx1, hy1 = x2 - 13 * math.cos(a - 0.45), y2 - 13 * math.sin(a - 0.45)
+        hx2, hy2 = x2 - 13 * math.cos(a + 0.45), y2 - 13 * math.sin(a + 0.45)
+        s = (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="3"{d}/>'
+             f'<path d="M{hx1:.0f} {hy1:.0f} L{x2} {y2} L{hx2:.0f} {hy2:.0f}" fill="none" stroke="{INK}" stroke-width="3"/>')
+        if label:
+            s += f'<text x="{(x1 + x2) / 2}" y="{(y1 + y2) / 2 - 10}" text-anchor="middle" font-family="{K}" font-size="20" fill="{GREY}">{label}</text>'
+        return s
+
+    arch = (f'<svg width="1120" height="560" viewBox="0 0 1120 560" aria-label="Architecture: 8 monthly CSV files and the iSolarCloud API through Redpanda feed Bronze tables; Bronze to Silver with quarantine and the site dimension; Silver to Gold; Gold read by DuckDB and Superset; all Delta tables on SeaweedFS; governance tables record lineage, quality and the catalog">'
+            + f'<rect x="230" y="20" width="560" height="440" rx="20" fill="none" stroke="{LINE}" stroke-width="3" stroke-dasharray="12 10"/>'
+            + f'<text x="510" y="52" text-anchor="middle" font-family="{K}" font-size="24" fill="{GREY}">Delta tables on SeaweedFS (S3)</text>'
+            + b(10, 80, 180, 80, "8 CSV", "Jan–Aug 2026") + b(10, 250, 180, 80, "iSolarCloud", "API · 5 min")
+            + b(10, 380, 180, 70, "Redpanda", "pv.raw")
+            + b(260, 80, 150, 80, "Bronze", "pv_hourly") + b(260, 250, 150, 80, "Bronze", "pv_live")
+            + b(450, 80, 150, 80, "Silver", "pv_hourly") + b(450, 200, 150, 70, "quarantine", "", dash=True)
+            + b(450, 300, 150, 70, "dim_site")
+            + b(630, 80, 140, 80, "Gold", "3 marts", hot=True)
+            + b(860, 80, 230, 80, "DuckDB", "8 SQL questions") + b(860, 250, 230, 80, "Superset", "dashboard")
+            + b(260, 470, 530, 70, "governance: lineage · quality · catalog", dash=True)
+            + ar(190, 120, 258, 120) + ar(100, 330, 100, 378) + ar(190, 415, 258, 300)
+            + ar(410, 120, 448, 120) + ar(525, 160, 525, 198, dash=True) + ar(600, 120, 628, 120)
+            + ar(770, 120, 858, 120) + ar(975, 160, 975, 248)
+            + ar(525, 440, 525, 468, dash=True)
+            + "</svg>")
+    S.append(("architecture", head("Architecture", 'Three layers, <span class="hl">one SQL engine</span>, all on a laptop')
+              + f"""<div class="wf"><div class="shot a2">{arch}</div>
+<div class="decisions"><p class="dec-cap a3">what we chose</p>
+<div class="dec a3"><div class="num"><p>1</p></div><p class="txt"><span class="hl">Delta</span> tables<br>on S3 storage</p></div>
+<div class="dec a3"><div class="num"><p>2</p></div><p class="txt"><span class="hl">DuckDB</span> for<br>every query</p></div>
+<div class="dec a4"><div class="num"><p>3</p></div><p class="txt">one <span class="hl">writer</span><br>per table</p></div></div></div>""",
+              "The batch path: eight monthly CSV files land in Bronze, partitioned by batch. Silver cleans, checks and deduplicates them, "
+              "sends failed rows to a quarantine table and joins a site dimension. Gold holds three business marts, rebuilt month by month. "
+              "DuckDB answers the eight questions, and Superset reads a read-only snapshot. The stream path: a poller calls the iSolarCloud API "
+              "every five minutes, publishes to Redpanda, and a writer merges new readings into a separate Bronze table. "
+              "Governance tables log lineage and quality, and a catalog is generated by scanning the bucket."))
+
+    # 05 technical choices
+    choices = [("Delta Lake 1.6.6", "ACID, versions, MERGE, constraints, from Python", True),
+               ("DuckDB 2.0.0", "SQL in the process, no server", False),
+               ("SeaweedFS 4.48", "S3 API in one container", False),
+               ("PyArrow 26.0.1", "one memory format between them", False),
+               ("partition by batch", "reload a month = one partition", False),
+               ("Redpanda · Superset", "Kafka API without a JVM · dashboards", False)]
+    S.append(("choices", head("Technical choices", 'Each tool <span class="hl">earns its place</span>')
+              + '<div class="cards a2" style="grid-template-columns:repeat(3,1fr)">'
+              + "".join(f'<div class="card{" hot" if hot else ""}"><h3>{a}</h3><p>{c}</p></div>' for a, c, hot in choices) + "</div>"
+              + '<div class="next a3"><p class="cap">set aside</p><div class="chip"><p>Spark: Java + GBs of memory</p></div>'
+                '<div class="chip"><p>MinIO: images no longer published</p></div><div class="chip"><p>plain Parquet: no history</p></div></div>',
+              "Delta Lake through the deltalake library gives us transactions, versions and time travel, MERGE, CHECK constraints and "
+              "schema evolution without Java. DuckDB runs SQL inside Python and reads Arrow tables without copying them. SeaweedFS gives "
+              "an S3 API in a single container. Bronze is partitioned by batch, so one month is one partition: reloading it is skipped, "
+              "replacing it touches nothing else. Silver and Gold are partitioned by month, so Gold rewrites only the month that changed. "
+              "Spark was set aside because it needs Java and several gigabytes of memory; MinIO because its community images are no longer published."))
+
+    # 06 limits and risks
+    risks = [("volume", "a stream makes many small files → OPTIMIZE + Z-order", False),
+             ("write concurrency", "no commit lock on SeaweedFS → one writer per table", False),
+             ("security", "local, no TLS → secrets only in .env, never in git", False),
+             ("VACUUM", "0 h retention deletes the history too → only for erasures, logged", True),
+             ("data", "live API returns no values · panel tilt unknown", False)]
+    S.append(("risks", head("Limits and risks", 'What could break, and <span class="hl">what we did</span>')
+              + '<div class="rules a2" style="width:100%;margin-top:34px">'
+              + "".join(f'<div class="rule-row{" danger" if d else ""}"><p><span class="k">{a}</span> · {b}</p></div>' for a, b, d in risks) + "</div>",
+              "Volume: the data is small, 5,832 rows, but a live feed every five minutes creates many small files; demo 6 compacts them. "
+              "Concurrency: delta-rs on SeaweedFS has no commit lock, so two writers on one table could lose a commit; we keep one writer per "
+              "table, which is why the stream writes to its own Bronze table. Security: everything is local, without TLS; secrets live only in "
+              "the .env file, which git ignores. VACUUM with zero retention deletes the files of every older version, so time travel before an "
+              "erasure is lost: we run it only for erasure requests and log each one. Data limits: the live API answers with timestamps but no "
+              "values for this microinverter, and the panel tilt is unknown."))
+
+    # 07 sources (no licence row)
+    S.append(("sources", head("The data", 'One plant export, <span class="hl">one live API</span>')
+              + f"""<div class="two a2">
+<div class="card"><h3>Plant export</h3><p>Faculty of Sciences of Sfax · inverter + weather station + air-quality sensor</p>
+<p class="m">01/01/2026 – 31/08/2026 · hourly<br>8 CSV files · 5,832 rows · 25 → 26 columns</p></div>
+<div class="card"><h3>Sungrow iSolarCloud OpenAPI</h3><p>live inverter readings, polled every 5 minutes</p>
+<p class="m">gateway.isolarcloud.com.hk<br>119 readings collected · values empty</p></div></div>
+<div class="next a3"><p class="cap" style="width:170px">columns used</p>
+<div class="badge"><p>PV 1 · PV 2 · total</p></div><div class="badge"><p>radiation</p></div><div class="badge"><p>temperature</p></div>
+<div class="badge"><p>rain</p></div><div class="badge"><p>PM10</p></div><div class="badge"><p>indoor sensor</p></div></div>
+<p class="cap a4" style="margin-top:26px">full dictionary: docs/data-dictionary.md · PV empty 43 % of the time (night) · rain is a running total per event</p>""",
+              "The batch source is the plant's hourly export, merged with the on-site weather station and the air-quality sensor, "
+              "from January to August 2026: eight CSV files, 5,832 rows, 25 columns, and 26 from July when PV_imputed appears. "
+              "The live source is the Sungrow iSolarCloud OpenAPI, polled every five minutes; it returned 119 readings, all without values. "
+              "Profiling found that PV is empty 43 percent of the time, at night, and that the rain column is a running total per rain event, "
+              "so Silver derives the hourly rain. The full column dictionary is in the repository."))
+
+    # 08 bronze (clean pattern)
+    bar = f"""<svg width="900" height="200" viewBox="0 0 900 200" aria-label="Bar of 8 batches: 6 in schema v1, 2 in schema v2 with PV_imputed">
+<rect x="2" y="10" width="670" height="100" rx="14" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<rect x="672" y="10" width="226" height="100" rx="14" fill="{ACC_FILL}" stroke="{ACC}" stroke-width="4"/>
+<text x="337" y="74" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{INK}">6 batches · schema v1</text>
+<text x="785" y="74" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{ACC}">2 · v2</text>
+<text x="337" y="160" text-anchor="middle" font-family="{K}" font-size="30" fill="{SOFT}">January – June</text>
+<text x="785" y="160" text-anchor="middle" font-family="{K}" font-size="30" fill="{SOFT}">July – August</text></svg>"""
+    S.append(("bronze", head("Bronze", 'Every batch kept <span class="hl">as it came</span>')
+              + pipe([("monthly CSV", "typed read"), ("+ 4 columns", "_batch_id · _source_file"), ("APPEND", "partition by batch")],
+                     cls="pipe clean-pipe a2", w=420, h=128)
+              + f"""<div class="clean-row"><div class="split a3"><p class="cap">bronze/pv_hourly · 5,832 rows · versions 0 to 7</p>{bar}</div>
+<div class="example a4" style="width:620px"><p class="cap">older rows, new column</p>
+<div class="bub final"><p style="font-size:40px">PV_imputed = null, not 0</p></div>
+<p class="note">null means <span class="hl">unknown</span>: nobody recorded it before July</p></div></div>""",
+              "Each monthly file is read with an explicit schema, gets four technical columns, _source_file, _ingested_at, _batch_id and "
+              "_schema_version, and is appended as one partition. Reloading a known batch is skipped. Names are normalised to snake_case in Silver. "
+              "In July the new column arrives; the append uses schema merge, and the older rows read null. We chose null rather than 0 "
+              "because before July nobody recorded whether a value had been filled in: 0 would claim they were all measured."))
+
+    # 09 silver
+    sbar = f"""<svg width="900" height="200" viewBox="0 0 900 200" aria-label="Bar of 5,832 hours: 5,731 in Silver, 101 in quarantine">
+<rect x="2" y="10" width="846" height="100" rx="14" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
+<rect x="848" y="10" width="50" height="100" rx="8" fill="{ALERT_FILL}" stroke="{ALERT}" stroke-width="4"/>
+<text x="420" y="74" text-anchor="middle" font-family="{K}" font-weight="700" font-size="44" fill="{INK}">5,731 hours in Silver</text>
+<text x="873" y="160" text-anchor="middle" font-family="{K}" font-weight="700" font-size="30" fill="{ALERT}">101</text>
+<text x="420" y="160" text-anchor="middle" font-family="{K}" font-size="30" fill="{SOFT}">quarantined, never dropped: 1.73 %</text></svg>"""
+    S.append(("silver", head("Silver", 'One clean row per hour, <span class="hl">bad rows kept aside</span>')
+              + pipe([("dedup", "site_id + ts_utc"), ("7 rules", "as SQL"), ("MERGE", "new batches only")],
+                     cls="pipe clean-pipe a2", w=420, h=128)
+              + f"""<div class="clean-row"><div class="split a3"><p class="cap">what Silver keeps</p>{sbar}</div>
+<div class="example a4" style="width:620px"><p class="cap">failures by rule</p>
+<p class="note" style="font-size:34px">61 PV missing in daylight<br>36 V × I ≠ power<br>3 rain spikes · 1 PV without sun</p>
+<p class="cap" style="margin-top:8px">+ reference dimension silver/dim_site</p></div></div>""",
+              "Silver deduplicates on site and UTC time, keeping the latest Bronze row for each hour, adds derived columns such as UTC time, month, "
+              "hourly rain and an air-quality flag, and applies seven quality rules written as SQL. A row that fails any rule goes to the quarantine "
+              "table with the names of the rules it failed: 101 rows, 1.73 percent. Silver is incremental: only Bronze batches it has not seen are "
+              "processed, and MERGE inserts only new keys, so a replay adds nothing. The reference dimension dim_site describes the plant."))
+
+    # 10 gold
+    marts = [("daily_yield", "one row per day", "energy · peak · insolation · outage flag", "243 rows", False),
+             ("weather_vs_pv", "month × sun × temperature", "output per W/m² by band", "80 rows", False),
+             ("performance_ratio", "one row per month", "PR · availability · quality counts", "8 rows", True)]
+    S.append(("gold", head("Gold", 'Three marts, rebuilt <span class="hl">one month at a time</span>')
+              + '<div class="cards a2" style="grid-template-columns:repeat(3,1fr)">'
+              + "".join(f'<div class="card{" hot" if h else ""}"><h3>{a}</h3><p>{g}</p><p>{c}</p><p class="m">{r}</p></div>' for a, g, c, r, h in marts)
+              + "</div>"
+              + f'<div class="next a3"><p class="cap" style="width:220px">when July arrives</p><div class="badge"><p>overwrite WHERE month = \'2026-07\'</p></div>'
+                f'<div class="chip"><p>other months untouched</p></div></div>',
+              "Gold has three marts computed with DuckDB. daily_yield has one row per day, with energy, peak power, insolation and an outage flag. "
+              "weather_vs_pv groups hours by month, radiation band and temperature band, to compare output at equal sunlight. performance_ratio "
+              "has one row per month with the performance ratio, availability and data-quality counts. Each mart is partitioned by month and "
+              "rewritten with an overwrite limited to the month that changed."))
+
+    # 11 rejection rates
+    rej = [1.08, 3.72, 0.13, 3.61, 0.13, 0.69, 2.28, 2.42]
+    S.append(("rejects", head("Rejection rates", '<span class="hl">1.73 %</span> rejected, and we know why')
+              + f'<div class="frame-w a2" style="width:1100px">{bars(rej, ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"], w=1076, h=360, alert=(1, 3), fmt="{:.2f} %", hi=4.6)}</div>'
+              + '<div class="next a3"><div class="chip" style="border-color:#C8433A"><p><span class="stamp">outages</span> Feb · Apr: sun, no PV</p></div>'
+                '<div class="chip"><p>Jul · Aug: V × I after processing</p></div><div class="badge"><p>logged in governance/quality</p></div></div>',
+              "Rejection rate per batch, quarantined over loaded. February and April are highest, 3.7 and 3.6 percent: these are the inverter outages, "
+              "sunny hours with no PV reading. July and August, 2.3 and 2.4 percent, are mostly hours where voltage times current does not match the "
+              "reported power, after the data owner's processing. The rates come from the quality log: one row per batch and rule."))
+
+    # 12–15 scenarios
+    M8 = ["J", "F", "M", "A", "M", "J", "J", "A"]
+    sc = [
+        ("Q1", "Monthly energy", bars([100.8, 101.6, 112.0, 131.0, 146.7, 144.2, 143.6, 140.8], M8, hot=(4,), fmt="{:.0f}"),
+         "SELECT month, energy_kwh, … FROM performance_ratio", '<span class="hl">1,021 kWh</span> in 8 months · 3.3 → 4.8 kWh/kWp/day',
+         "quarantined hours count as 0",
+         "Q1. Production rises from 101 kWh in January to 147 in May, then stays near 141 to 144. Per kWp, 3.3 kWh a day in winter and 4.5 to 4.8 in summer. "
+         "Insolation tripled from January to June but energy rose only 43 percent: the tilted panels catch the low winter sun better than the flat sensor measures it. "
+         "Limit: hours in quarantine count as no production, so February and April are slightly underestimated."),
+        ("Q2", "Best and worst days", bars([4.80, 5.27, 5.56, 5.53, 5.60, 5.27, 5.36, 4.97], M8, hot=(4,), fmt="{:.1f}"),
+         "row_number() OVER (PARTITION BY month …)", 'a clear day: <span class="hl">5 – 5.6 kWh</span>, all year',
+         "one day per extreme",
+         "Q2. The chart shows each month's best day: about 5 to 5.6 kWh, whatever the season. Worst days in winter are overcast, 0.77 kWh on 4 January, "
+         "while in summer even the worst day gives over 3 kWh. Two worst days are 0 kWh, on 25 February and 5 April: inverter outages, not weather. "
+         "Limit: one day per extreme; a partial outage can make a day the worst for the wrong reason."),
+        ("Q3", "Heat at equal sunlight", bars([0.867, 0.843, 0.812, 0.783], ["600 · 20°", "600 · 30°", "800 · 20°", "800 · 30°"], hot=(1, 3), fmt="{:.3f}", lo=0.7, hi=0.9),
+         "FROM weather_vs_pv WHERE radiation 400–800", 'about <span class="hl">−3 %</span> from 20–30 °C to 30–40 °C',
+         "air, not panel temperature",
+         "Q3. Output per unit of sunlight, at 600 and 800 watts per square metre, for two temperature bands. Going from 20–30 to 30–40 degrees costs about 3 percent, "
+         "which matches the known loss of silicon panels with heat. At 400 watts the trend reverses, because those are morning and evening hours where the sun angle dominates. "
+         "Limit: air temperature, not panel temperature; April to August only; few hours above 800."),
+        ("Q4", "Dust (PM10)", bars([0.976, 1.009, 1.026], ["cleanest", "middle", "dustiest"], hot=(2,), fmt="{:.3f}", lo=0.9, hi=1.06),
+         "ntile(3) OVER (PARTITION BY month ORDER BY pm10)", 'no loss: dusty days yield <span class="hl">+2.6 %</span>',
+         "airborne dust ≠ dust on panels",
+         "Q4. Days are split into thirds by PM10 within each month, and each day's yield is compared with its month's median. The dustiest third yields 2.6 percent more, not less: "
+         "dusty days in Sfax are often dry and clear, so sunlight wins. Limit: PM10 is measured in the air; soiling on the panels and cleaning dates are not recorded."),
+        ("Q5", "Rainy against dry days", bars([0.962, 0.811], ["dry · 200 days", "rainy · 34 days"], hot=(1,), fmt="{:.3f}", lo=0.6, hi=1.05),
+         "CASE WHEN rain_mm >= 1 THEN 'rainy' …", 'rainy days: <span class="hl">−19 %</span> vs the month',
+         "rain counter unit unconfirmed",
+         "Q5. Rainy days, at least 1 millimetre, produce 19 percent less than their month's median. The cause is the cloud: rainy days get 3.4 kWh per square metre of sunlight against 4.7 on dry days. "
+         "Limit: the rain gauge reports a running total per event, and its unit and reset are not confirmed."),
+        ("Q6", "Inverter outages", bars([3, 4, 9, 9, 3, 11, 11, 3, 3], ["2/1", "23/2", "24/2", "25/2", "26/2", "4/4", "5/4", "6/4", "5/6"], alert=(2, 3, 5, 6), fmt="{:d} h"),
+         "WHERE inverter_outage OR ratio < 0.5 × median", '<span class="hl">9 days</span>, 4 with no production at all',
+         "a logger failure looks the same",
+         "Q6, our key scenario. The bars are the sunny hours with no PV reading on each flagged day. Nine days, in two main episodes, 23 to 26 February and 4 to 6 April; "
+         "the four red days produced nothing despite the sun. No other day ran below half its month's normal yield: when the inverter works, it works well. "
+         "Limit: an outage is inferred from missing readings, so a logger or network failure would look the same."),
+        ("Q7", "Data reliability", bars([98.3, 89.9, 100, 92.5, 100, 99.2, 99.7, 99.1], M8, alert=(1, 3), fmt="{:.0f}", lo=80, hi=102),
+         "SELECT month, availability, … FROM performance_ratio", '<span class="hl">6 of 8</span> months ≥ 98 % measured',
+         "imputation method unknown",
+         "Q7. The share of daylight hours that were measured, per month. Six months are at 98 percent or more; February and April fall to 90 and 92.5 because of the outages. "
+         "July and August hold 37 values filled in by the data owner, flagged in Silver. Limit: daylight hours only, and the imputation method is not documented."),
+        ("Q8", "Performance ratio", bars([1.69, 1.46, 1.14, 0.93, 0.85, 0.78, 0.81, 0.86], M8, hot=(0,), fmt="{:.2f}", hi=1.95, ref=1.0, ref_label="PR = 1"),
+         "SELECT month, pr_ghi FROM performance_ratio", 'above 1 in winter: <span class="hl">flat sensor</span>, tilted panels',
+         "needs the panel tilt",
+         "Q8. A real performance ratio cannot exceed 1, yet January reaches 1.69. The sensor measures radiation on a flat surface while the panels are tilted, "
+         "and in winter a tilted panel receives much more than the flat sensor. From April the values, 0.78 to 0.93, are plausible. "
+         "Limit: a true performance ratio needs the radiation on the panel plane, so the tilt and azimuth of the panels."),
+    ]
+    titles = [("Monthly energy, best days", "Q1 · Q2"), ("Heat and dust", "Q3 · Q4"),
+              ("Rain and outages", "Q5 · Q6"), ("Reliability and PR", "Q7 · Q8")]
+    for k in range(4):
+        a, bq = sc[2 * k], sc[2 * k + 1]
+        title, tag = titles[k]
+        S.append((f"scenarios-{k + 1}", head(title, f'Scenarios <span class="hl">{tag}</span>: question, SQL, result, limit')
+                  + f'<div class="two">{panel(*a[:6], cls="a2")}{panel(*bq[:6], cls="a3")}</div>',
+                  a[6] + " " + bq[6]))
+
+    # 16–18 demos
+    d12 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 1</p><p class="qt">Schema evolution</p>
+{versions([("v0", "June|no column", ""), ("✗", "append July|refused", "alert"), ("v1", "schema merge|+ PV_imputed", "hot")])}
+<p class="demo-cap">June rows read <span class="hl">null</span>: 720 / 720</p></div>
+<div class="qp a3"><p class="qk">DEMO 2</p><p class="qt">Correction by MERGE</p>
+{versions([("B", "Bronze|corr. batch", ""), ("S", "Silver|MERGE", "hot"), ("G", "Gold|April", "")])}
+<p class="demo-cap">1 April 09:00: <span class="hl">477.5 → 429.75 W</span><br>April energy 130.975 → 130.927 kWh</p></div></div>""")
+    S.append(("demos-1", head("Demos 1 and 2", 'A new column, then <span class="hl">a correction</span>') + d12,
+              "Demo 1: appending July without schema merge is refused with a SchemaMismatchError, so a silent schema change cannot slip in. With schema "
+              "merge, the column is added in version 1 and the 720 June rows read null. Demo 2: the meter re-sends 1 April 09:00 with a corrected value. "
+              "The correction is a batch of its own, appended to Bronze, then MERGEd into Silver on site and time, with a reason and a ticket in the commit. "
+              "Gold recomputes April. Time travel compares before and after: 477.5 against 429.75 watts, and April's energy 130.975 against 130.927 kWh."))
+    d34 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 3</p><p class="qt">GDPR erasure</p>
+{versions([("v0", "24 rows|12 May", ""), ("v1", "DELETE|0 rows", "hot"), ("✗", "VACUUM|v0 gone", "alert")])}
+<p class="demo-cap">Bronze · Silver · Gold, then <span class="hl">erasure register</span></p></div>
+<div class="qp a3"><p class="qk">DEMO 4</p><p class="qt">CHECK constraint</p>
+{versions([("v0", "743 rows", ""), ("✗", "−5 W row|refused", "alert"), ("v0", "still 743|no new version", "hot")])}
+<p class="demo-cap">pv_total_w ≥ 0: <span class="hl">no row written</span></p></div></div>""")
+    S.append(("demos-2", head("Demos 3 and 4", 'Erase a day everywhere, <span class="hl">refuse a bad row</span>') + d34,
+              "Demo 3, the right to erasure, GDPR article 17. The indoor sensor reveals when someone is in the office, so a request erases 12 May. "
+              "DELETE removes the 24 hourly rows from Bronze and Silver and the daily row from Gold, but version 0 still holds them: time travel can read them. "
+              "VACUUM with zero retention removes the old files, after which version 0 can no longer be read. Each erasure is logged in an erasure register. "
+              "Demo 4: a CHECK constraint, pv_total_w at least 0. Writing a row with minus 5 watts is refused as a whole: no row is written and no version is created."))
+    d56 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 5</p><p class="qt">History and time travel</p>
+{versions([("v0", "744 rows", ""), ("v1", "1,416", ""), ("v2", "2,160", ""), ("v3", "RESTORE|744 rows", "hot")])}
+<p class="demo-cap">read by version or by <span class="hl">timestamp</span></p></div>
+<div class="qp a3"><p class="qk">DEMO 6</p><p class="qt">OPTIMIZE + Z-order</p>
+{bars([32, 3], ["before", "after"], w=800, h=300, hot=(1,), fmt="{:d} files", hi=38)}
+<p class="demo-cap">30 micro-batches → <span class="hl">3 files</span>, same data</p></div></div>""")
+    S.append(("demos-3", head("Demos 5 and 6", 'Read the past, <span class="hl">compact</span> the present') + d56,
+              "Demo 5: the transaction log lists every version with its operation and metrics: three writes, 744, 1,416 and 2,160 rows. We read the table "
+              "as of a version and as of a timestamp, then RESTORE version 0, which creates version 3. Demo 6: thirty micro-batch appends leave 32 small files. "
+              "OPTIMIZE with a Z-order on time and radiation rewrites them as 3 files, and the rows and totals are the same before and after."))
+
+    # 19 governance (proof pattern)
+    S.append(("governance", head("Governance", 'Every write <span class="hl">leaves a trace</span>')
+              + '<div class="stats">'
+                '<div class="stat a2"><p class="big">26</p><p class="lbl">lineage rows</p><p class="src">table@version → table@version</p></div>'
+                '<div class="stat a3"><p class="big">56</p><p class="lbl">quality rows</p><p class="src">7 rules × 8 batches</p></div>'
+                '<div class="stat hot a4"><p class="big">79</p><p class="lbl">tests pass</p><p class="src">one suite per task</p></div></div>'
+                '<div class="next a4"><p class="cap">also</p><div class="badge"><p>catalog generated</p></div>'
+                '<div class="badge"><p>docs/catalog.md</p></div><div class="badge"><p>erasure register</p></div></div>',
+              "Governance has three tables. Lineage gets one row per write: which version of which table produced which version of which table, "
+              "with the batches and the row count. The quality log has one row per batch and rule: rows checked, rows failed, percent. The catalog is "
+              "generated by scanning the bucket: schema, version, rows, files, partitions and constraints, also written to docs/catalog.md. "
+              "79 automated tests cover every task, from idempotent loading to the six demos and the dashboard."))
+
+    # 20 conclusion (proof pattern)
+    S.append(("conclusion", head("Conclusion", 'Eight months of a solar plant, <span class="hl">rebuilt with one command</span>')
+              + '<div class="stats">'
+                '<div class="stat a2"><p class="big">1,021</p><p class="lbl">kWh, Jan–Aug</p><p class="src">101 – 147 per month</p></div>'
+                '<div class="stat hot a3"><p class="big">9</p><p class="lbl">outage days found</p><p class="src">the main loss, not weather</p></div>'
+                '<div class="stat a4"><p class="big">1.73%</p><p class="lbl">rows quarantined</p><p class="src">never dropped</p></div></div>'
+                '<div class="next a4"><p class="cap">next</p><div class="chip"><p>live values (OAuth)</p></div>'
+                '<div class="chip"><p>true PR: panel tilt</p></div><div class="chip"><p>outage alerts</p></div></div>'
+                '<p class="cap a4" style="margin-top:22px">sources: plant export, Faculty of Sciences of Sfax · Sungrow iSolarCloud OpenAPI</p>',
+              "In short: the batch and live data of the plant become versioned, quality-checked tables and SQL answers, with open-source tools and no JVM. "
+              "The plant produced 1,021 kWh from January to August. Outages, not weather, cost the most: nine days. 1.73 percent of the hours were "
+              "quarantined, never silently dropped. Next steps: OAuth access for live values, the panel geometry for a true performance ratio, and alerts on outages."))
+
+    # annexes
+    cat = [("bronze/pv_hourly", 7, "5,832", "_batch_id"), ("bronze/pv_live", 118, "119", "_ingest_date"),
+           ("silver/pv_hourly", 2, "5,731", "month"), ("silver/quarantine", 2, "101", "month"), ("silver/dim_site", 0, "1", "–"),
+           ("gold/daily_yield", 28, "243", "month"), ("gold/weather_vs_pv", 28, "80", "month"), ("gold/performance_ratio", 28, "8", "month"),
+           ("governance/lineage", 25, "26", "–"), ("governance/quality", 2, "56", "–")]
+    S.append(("annex-catalog", head("Annex 1 · Catalog", 'Generated by <span class="hl">scanning the bucket</span>')
+              + '<table class="sk a2"><tr><th>table</th><th>version</th><th>rows</th><th>partitions</th></tr>'
+              + "".join(f'<tr><td class="m">{t}</td><td>{v}</td><td>{r}</td><td class="m">{p}</td></tr>' for t, v, r, p in cat) + "</table>",
+              "The catalog as generated by python -m solarskies.governance, which scans the bucket and writes governance/catalog and docs/catalog.md, "
+              "with the full schema of each table. Demo tables are left out here."))
+    tasks = [("T0 installation", 0), ("T1 data and dictionary", 1), ("T2 Bronze", 0), ("T3 live stream", 0), ("T4 Silver", 1),
+             ("T5 Gold", 0), ("T6 six demos", 1), ("T7 governance", 0), ("T8 SQL and Superset", 1), ("T9 guide, slides, video", 1)]
+    S.append(("annex-contributions", head("Annex 2 · Contributions", 'Ten tasks, <span class="hl">five each</span>')
+              + '<table class="sk a2" style="font-size:26px"><tr><th>task</th><th>Mohamed Yassine Abid</th><th>Ahmed Bensalah</th></tr>'
+              + "".join(f'<tr><td>{t}</td><td class="{"hl" if o == 0 else ""}">{"100 %" if o == 0 else "–"}</td>'
+                        f'<td class="{"hl" if o == 1 else ""}">{"100 %" if o == 1 else "–"}</td></tr>' for t, o in tasks) + "</table>",
+              "The ten tasks of the brief were split equally, five per member, and each task was done entirely by the member it was assigned to."))
+    S.append(("annex-ai", head("Annex 3 · AI usage", 'What AI did, and <span class="hl">how we checked it</span>')
+              + '<div class="cards a2" style="grid-template-columns:1fr 1fr">'
+                '<div class="card"><h3>Tool</h3><p>Claude (Anthropic), through Claude Code, working in the project folder</p></div>'
+                '<div class="card"><h3>Used for</h3><p>pipeline code and tests, data profiling, installation guide, these slides, video assembly</p></div>'
+                '<div class="card hot"><h3>Checked by running it</h3><p>every number here comes from code we ran: 79 tests, the demo outputs, docs/questions.md</p></div>'
+                '<div class="card"><h3>Not delegated</h3><p>problem statement, data source, architecture choices, reading of the results</p></div></div>',
+              "We used Claude, an AI coding assistant, through Claude Code. It helped write the pipeline code and its tests, profile the data, and produce the "
+              "installation guide, these slides and the video. Every number on these slides comes from code we ran. The problem statement, the data source, "
+              "the architecture choices and the interpretation of the results were decided and reviewed by the team."))
+    return S
+
+
+def main() -> None:
+    from playwright.sync_api import sync_playwright
+    deck = slides()
+    (HERE / "slides").mkdir(exist_ok=True)
+    for old in (HERE / "slides").glob("*.html"):
+        old.unlink()
+    order, html_all, notes = [], [], ["# SolarSkies: speaker notes", ""]
+    for i, (sid, body, note) in enumerate(deck, 1):
+        h = section(sid, i, body, note)
+        (HERE / "slides" / f"{i:02d}-{sid}.html").write_text(h)
+        order.append(f"{i:02d}-{sid}")
+        html_all.append(h)
+        notes += [f"## {i:02d} · {sid}", "", note, ""]
+    (HERE / "deck.json").write_text(json.dumps({"order": order}, indent=1))
+    OUT_NOTES.write_text("\n".join(notes))
+    css = (HERE / "deck.css").read_text() + EXTRA_CSS
+    page = HERE / "deck.html"
+    page.write_text(f"<!doctype html><html><head><meta charset='utf-8'><style>@page{{size:1920px 1080px;margin:0}}"
+                    f"body{{margin:0}}*{{animation:none!important}}{css}</style></head><body>{''.join(html_all)}</body></html>")
+    exe = (glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")) or [None])[0]
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox", "--allow-file-access-from-files"])
+        pg = b.new_page(viewport={"width": 1920, "height": 1080})
+        pg.goto(page.as_uri())
+        pg.wait_for_timeout(1000)
+        low = pg.evaluate("""() => [...document.querySelectorAll('section')].map((s, i) => {
+            const top = s.getBoundingClientRect().top; let m = 0;
+            s.querySelectorAll('*').forEach(e => { if (e.closest('.foot') || e.closest('aside')) return;
+              const r = e.getBoundingClientRect(); if (r.height) m = Math.max(m, r.bottom - top); });
+            return [i + 1, Math.round(m)]; }).filter(x => x[1] > 920)""")
+        pg.pdf(path=str(OUT_PDF), width="1920px", height="1080px", print_background=True)
+        b.close()
+    print(f"-> {OUT_PDF} ({len(deck)} slides); notes -> {OUT_NOTES}")
+    print("content below y 920:", low or "none")
+
+
+if __name__ == "__main__":
+    main()

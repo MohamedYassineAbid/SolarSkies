@@ -17,8 +17,8 @@ with **DuckDB** and shown in **Superset**. 100 % open source, no Java, no Spark.
 | # | Deliverable | File |
 |---|---|---|
 | 1 | Installation guide (PDF, 7 pages, Linux / macOS and Windows commands) | [deliverables/1-installation-guide.pdf](deliverables/1-installation-guide.pdf) |
-| 2 | Presentation (20 slides + 3 annexes: catalog, contributions, AI usage) | [deliverables/2-presentation.pdf](deliverables/2-presentation.pdf) |
-| 3 | Demonstration video (5:00, 7 timed shots, recorded live) | [deliverables/3-demo-video.mp4](deliverables/3-demo-video.mp4) · [captions](deliverables/3-demo-video-captions.srt) |
+| 2 | Presentation, sketch style (20 slides + 3 annexes: catalog, contributions, AI usage) | [deliverables/2-presentation.pdf](deliverables/2-presentation.pdf) · [speaker notes](deliverables/2-presentation-notes.md) |
+| 3 | Demonstration video (5:00, 7 timed shots, recorded live, narrated) | [deliverables/3-demo-video.mp4](deliverables/3-demo-video.mp4) · [captions](deliverables/3-demo-video-captions.srt) |
 
 Supporting documents: [data dictionary](docs/data-dictionary.md) · [business questions and answers](docs/questions.md)
 · [generated catalog](docs/catalog.md) · [installation guide source](docs/install-guide.md).
@@ -32,7 +32,7 @@ Supporting documents: [data dictionary](docs/data-dictionary.md) · [business qu
 | `tests/` | 79 tests, one suite per task |
 | `docker-compose.yml`, `docker/` | SeaweedFS 4.48, Redpanda, Superset |
 | `scripts/show.py` | read-only views used in the video: Bronze state, Gold month, quality, lineage, history, versions compared, catalog, rejection rates |
-| `scripts/slides/`, `scripts/video/`, `scripts/md2html.py` | rebuild the presentation, the video and the installation guide |
+| `scripts/sketchdeck/`, `scripts/video/`, `scripts/md2html.py` | rebuild the presentation, the video (with its narration) and the installation guide |
 | `scripts/stream.sh`, `scripts/sungrow_probe.py`, `scripts/sungrow_oauth.py` | run the live stream; check API access |
 | `deliverables/` | the three deliverables |
 
@@ -57,14 +57,16 @@ The installation guide gives every step for Linux / macOS and Windows, plus the 
 ## Rebuild the deliverables
 
 ```bash
-uv run --with playwright python scripts/slides/build.py                    # -> docs/slides.pdf
-uv run --no-project --with playwright python -I scripts/video/render.py   # -> data/video/solarskies-demo.mp4
+uv run --no-project --with playwright python -I scripts/sketchdeck/build.py   # -> deliverables/2-presentation.pdf + notes
+uv run --no-project --with playwright python -I scripts/video/render.py       # -> data/video/solarskies-demo.mp4
+uv run python scripts/video/narrate.py                                         # + voice-over -> data/video/solarskies-demo-voice.mp4
 ```
 
 The video is assembled from real recordings: `scripts/video/record.sh <shot>` records a terminal shot with
-asciinema, and `scripts/video/superset.py` records the dashboard.
+asciinema, and `scripts/video/superset.py` records the dashboard. The narration uses Fish Audio text-to-speech
+(`FISH_API_KEY` and `FISH_VOICE_ID` in `.env`).
 
 ## Security
 
 Secrets live only in `.env`, which git ignores: S3 keys, Sungrow API credentials, Superset secret and admin
-password. No code prints them. `.env.example` lists the variables with empty values.
+password, Fish Audio key. No code prints them. `.env.example` lists the variables with empty values.

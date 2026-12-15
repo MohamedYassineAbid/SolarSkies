@@ -24,3 +24,6 @@ scripts/map_points.py
 # build outputs: the submitted copies are in deliverables/
 docs/slides.pdf
 docs/install-guide.pdf
+
+# assembled page, rebuilt by scripts/sketchdeck/build.py
+scripts/sketchdeck/deck.html
