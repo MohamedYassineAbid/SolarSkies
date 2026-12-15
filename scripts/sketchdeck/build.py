@@ -1,7 +1,7 @@
 """SolarSkies presentation in the sketch-deck style (paper, ink, one accent colour).
 
 Writes one HTML file per slide in scripts/sketchdeck/slides/ (with the speaker notes in <aside>),
-deck.json (slide order), scripts/sketchdeck/speaker-notes.md (the notes), and the PDF
+deck.json (slide order) and the PDF
 deliverables/2-presentation.pdf. Every number comes from docs/questions.md, the demo outputs and the
 governance tables.
 
@@ -18,7 +18,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT_PDF = ROOT / "deliverables" / "2-presentation.pdf"
-OUT_NOTES = HERE / "speaker-notes.md"
 TEAM = "Mohamed Yassine Abid · Ahmed Bensalah"
 FOOT = "SolarSkies · FSS · I3 Data Engineering"
 
@@ -645,15 +644,13 @@ def main() -> None:
     (HERE / "slides").mkdir(exist_ok=True)
     for old in (HERE / "slides").glob("*.html"):
         old.unlink()
-    order, html_all, notes = [], [], ["# SolarSkies: speaker notes", ""]
+    order, html_all = [], []
     for i, (sid, body, note) in enumerate(deck, 1):
         h = section(sid, i, body, note)
         (HERE / "slides" / f"{i:02d}-{sid}.html").write_text(h)
         order.append(f"{i:02d}-{sid}")
         html_all.append(h)
-        notes += [f"## {i:02d} · {sid}", "", note, ""]
     (HERE / "deck.json").write_text(json.dumps({"order": order}, indent=1))
-    OUT_NOTES.write_text("\n".join(notes))
     css = (HERE / "deck.css").read_text() + EXTRA_CSS
     page = HERE / "deck.html"
     page.write_text(f"<!doctype html><html><head><meta charset='utf-8'><style>@page{{size:1920px 1080px;margin:0}}"
@@ -671,7 +668,7 @@ def main() -> None:
             return [i + 1, Math.round(m)]; }).filter(x => x[1] > 920)""")
         pg.pdf(path=str(OUT_PDF), width="1920px", height="1080px", print_background=True)
         b.close()
-    print(f"-> {OUT_PDF} ({len(deck)} slides); notes -> {OUT_NOTES}")
+    print(f"-> {OUT_PDF} ({len(deck)} slides)")
     print("content below y 920:", low or "none")
 
 
