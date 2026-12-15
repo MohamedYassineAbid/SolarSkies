@@ -72,3 +72,18 @@ def test_silver_incremental(env):
     sv = table(u["silver"], s).to_pyarrow_table()
     assert sv.num_rows + table(u["quarantine"], s).to_pyarrow_table().num_rows == 5832
     assert "pv_imputed" in sv.column_names
+
+
+def test_dim_site(env):
+    """The reference dimension exists next to Silver, one row per site, and every fact row joins it."""
+    s, u = env
+    if not DeltaTable.is_deltatable(u["silver"], storage_options=s.storage_options):
+        load_all(uri=u["bronze"], settings=s)
+        silver.run(settings=s, **u)
+    dim_uri = u["silver"].rsplit("/", 1)[0] + "/dim_site"
+    dim = table(dim_uri, s)
+    v = dim.version()
+    assert silver.write_dim_site(dim_uri, s.storage_options) == v  # idempotent: nothing changed
+    d = dim.to_pyarrow_table()
+    facts = table(u["silver"], s).to_pyarrow_table(columns=["site_id"])
+    assert d.num_rows == 1 and set(facts.column("site_id").to_pylist()) == set(d.column("site_id").to_pylist())

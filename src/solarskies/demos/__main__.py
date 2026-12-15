@@ -14,6 +14,13 @@ DEMOS = {
     "4": demo_4_check_constraint, "5": demo_5_time_travel, "6": demo_6_optimize_zorder,
 }
 
-for key in sys.argv[1:] or list(DEMOS):
-    DEMOS[key].main()
-    print()
+from solarskies.cli import run as cli_run
+
+
+def main() -> None:
+    for key in sys.argv[1:] or list(DEMOS):
+        DEMOS[key].main()
+        print()
+
+
+cli_run(main)

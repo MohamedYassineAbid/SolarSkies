@@ -45,5 +45,14 @@ class DemoContext:
         return t.filter(pc.equal(t.column("month"), month))
 
 
+    def bronze_batch(self, batch_id: str) -> pa.Table:
+        t = self.table(self.bronze).to_pyarrow_table()
+        return t.filter(pc.equal(t.column("_batch_id"), batch_id))
+
+    def sibling(self, name: str) -> str:
+        """URI of a demo table that is kept between runs (for example a register)."""
+        return self.settings.table_uri(*self.prefix, name)
+
+
 def say(text: str) -> None:
     print(f"  {text}")

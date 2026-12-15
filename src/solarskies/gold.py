@@ -8,7 +8,7 @@ Marts:
 Note on PR: the weather station measures horizontal radiation (GHI), while the panels are
 tilted. So pr_ghi = energy / (kWp x GHI) is not the IEC plane-of-array PR: it rises above 1 in
 winter (low sun favours tilted panels) and sits near 0.8 in summer. A true PR needs the panel
-tilt and azimuth to transpose GHI to the panel plane (open question in plan.md).
+tilt and azimuth to transpose GHI to the panel plane (an open question: the panel geometry is unknown).
 
 Run: uv run python -m solarskies.gold [--month 2026-07 ...]
 """
@@ -169,4 +169,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from solarskies.cli import run as cli_run
+    cli_run(main)

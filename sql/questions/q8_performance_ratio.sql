@@ -1,5 +1,5 @@
 -- Q8: How does the performance ratio change over the year?
--- pr_ghi uses horizontal radiation; the panels are tilted, so winter values exceed 1 (see plan.md).
+-- pr_ghi uses horizontal radiation; the panels are tilted, so winter values exceed 1 (tilt and azimuth unknown).
 SELECT
     month,
     pr_ghi,

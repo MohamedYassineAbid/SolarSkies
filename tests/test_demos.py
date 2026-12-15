@@ -53,6 +53,8 @@ def test_demo_2(ctx):
     assert r["operation"] == "MERGE"
     assert r["reason"] == demo_2_merge_correction.REASON and r["ticket"] == "DEMO-2"
     assert r["rows"] == r["rows_before"]
+    assert r["bronze_versions"] == 1 and r["quarantined"] == 0
+    assert r["energy_now"] < r["energy_v0"]
 
 
 def test_demo_3(ctx):
@@ -62,6 +64,12 @@ def test_demo_3(ctx):
     assert r["still_in_v0"] == r["before"]
     assert r["files_removed"] >= 1
     assert r["v0_readable_after_vacuum"] is False
+    for layer in ("bronze", "silver", "gold"):
+        x = r["layers"][layer]
+        assert x["before"] > 0 and x["after"] == 0 and x["still_in_v0"] == x["before"]
+        assert x["v0_readable_after_vacuum"] is False
+    assert r["layers"]["bronze"]["before"] == 24 and r["layers"]["gold"]["before"] == 1
+    assert r["register_rows"] >= 3
 
 
 def test_demo_4(ctx):

@@ -107,4 +107,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from solarskies.cli import run as cli_run
+    cli_run(main)

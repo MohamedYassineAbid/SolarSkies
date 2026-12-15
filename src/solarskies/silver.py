@@ -31,6 +31,13 @@ SILVER_TABLE = ("silver", "pv_hourly")
 QUARANTINE_TABLE = ("silver", "quarantine")
 KEY = ("site_id", "ts_utc")
 
+# Reference dimension: one row per site. Facts in silver/pv_hourly join it on site_id.
+DIM_SITE = pa.Table.from_pylist([{
+    "site_id": SITE_ID, "site_name": "Faculté des Sciences de Sfax, PV test plant", "city": "Sfax",
+    "country": "Tunisia", "timezone": "Africa/Tunis", "utc_offset_hours": UTC_OFFSET_HOURS,
+    "capacity_w": CAPACITY_W, "inverter": "Sungrow microinverter, 2 PV inputs", "source_system": "iSolarCloud",
+}])
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -196,6 +203,18 @@ def _merge_new_rows(uri: str, data: pa.Table, key: tuple[str, ...], opts: dict, 
     return DeltaTable(uri, storage_options=opts).version()
 
 
+def write_dim_site(uri: str, opts: dict) -> int:
+    """Upsert the site dimension (MERGE on site_id): re-running changes nothing unless an attribute changed."""
+    if not DeltaTable.is_deltatable(uri, storage_options=opts):
+        write_deltalake(uri, DIM_SITE, storage_options=opts)
+    else:
+        changed = " OR ".join(f"(t.{c} IS DISTINCT FROM s.{c})" for c in DIM_SITE.column_names if c != "site_id")
+        (DeltaTable(uri, storage_options=opts)
+         .merge(source=DIM_SITE, predicate="t.site_id = s.site_id", source_alias="s", target_alias="t")
+         .when_matched_update_all(predicate=changed).when_not_matched_insert_all().execute())
+    return DeltaTable(uri, storage_options=opts).version()
+
+
 def run(
     settings: S3Settings | None = None,
     bronze: str | None = None,
@@ -210,6 +229,7 @@ def run(
     silver = silver or s.table_uri(*SILVER_TABLE)
     quarantine = quarantine or s.table_uri(*QUARANTINE_TABLE)
 
+    write_dim_site(silver.rsplit("/", 1)[0] + "/dim_site", opts)
     bronze_dt = DeltaTable(bronze, storage_options=opts)
     bronze_table = bronze_dt.to_pyarrow_table()
     all_batches = sorted(set(bronze_table.column("_batch_id").to_pylist()))
@@ -265,4 +285,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from solarskies.cli import run as cli_run
+    cli_run(main)

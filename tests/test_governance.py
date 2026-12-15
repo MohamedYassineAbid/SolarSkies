@@ -66,7 +66,7 @@ def test_catalog_complete(env):
     names = set(catalog.column("table_path").to_pylist())
     base = "/".join(root)
     expected = {f"{base}/{t}" for t in [
-        "bronze/pv_hourly", "silver/pv_hourly", "silver/quarantine",
+        "bronze/pv_hourly", "silver/pv_hourly", "silver/quarantine", "silver/dim_site",
         "gold/daily_yield", "gold/weather_vs_pv", "gold/performance_ratio",
         "governance/lineage", "governance/quality",
     ]}
