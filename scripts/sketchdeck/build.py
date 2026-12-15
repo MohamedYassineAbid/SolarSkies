@@ -1,7 +1,7 @@
 """SolarSkies presentation in the sketch-deck style (paper, ink, one accent colour).
 
 Writes one HTML file per slide in scripts/sketchdeck/slides/ (with the speaker notes in <aside>),
-deck.json (slide order), deliverables/2-presentation-notes.md (the notes), and the PDF
+deck.json (slide order), scripts/sketchdeck/speaker-notes.md (the notes), and the PDF
 deliverables/2-presentation.pdf. Every number comes from docs/questions.md, the demo outputs and the
 governance tables.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT_PDF = ROOT / "deliverables" / "2-presentation.pdf"
-OUT_NOTES = ROOT / "deliverables" / "2-presentation-notes.md"
+OUT_NOTES = HERE / "speaker-notes.md"
 TEAM = "Mohamed Yassine Abid · Ahmed Bensalah"
 FOOT = "SolarSkies · FSS · I3 Data Engineering"
 

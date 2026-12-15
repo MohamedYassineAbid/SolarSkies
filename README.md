@@ -17,8 +17,8 @@ with **DuckDB** and shown in **Superset**. 100 % open source, no Java, no Spark.
 | # | Deliverable | File |
 |---|---|---|
 | 1 | Installation guide (PDF, 7 pages, Linux / macOS and Windows commands) | [deliverables/1-installation-guide.pdf](deliverables/1-installation-guide.pdf) |
-| 2 | Presentation, sketch style (20 slides + 3 annexes: catalog, contributions, AI usage) | [deliverables/2-presentation.pdf](deliverables/2-presentation.pdf) · [speaker notes](deliverables/2-presentation-notes.md) |
-| 3 | Demonstration video (5:00, 7 timed shots, recorded live, narrated) | [deliverables/3-demo-video.mp4](deliverables/3-demo-video.mp4) · [captions](deliverables/3-demo-video-captions.srt) |
+| 2 | Presentation, sketch style (20 slides + 3 annexes: catalog, contributions, AI usage) | [deliverables/2-presentation.pdf](deliverables/2-presentation.pdf) |
+| 3 | Demonstration video (5:00, 7 timed shots, recorded live, narrated) | [deliverables/3-demo-video.mp4](deliverables/3-demo-video.mp4) |
 
 Supporting documents: [data dictionary](docs/data-dictionary.md) · [business questions and answers](docs/questions.md)
 · [generated catalog](docs/catalog.md) · [installation guide source](docs/install-guide.md).
@@ -57,7 +57,7 @@ The installation guide gives every step for Linux / macOS and Windows, plus the 
 ## Rebuild the deliverables
 
 ```bash
-uv run --no-project --with playwright python -I scripts/sketchdeck/build.py   # -> deliverables/2-presentation.pdf + notes
+uv run --no-project --with playwright python -I scripts/sketchdeck/build.py   # -> deliverables/2-presentation.pdf
 uv run --no-project --with playwright python -I scripts/video/render.py       # -> data/video/solarskies-demo.mp4
 uv run python scripts/video/narrate.py                                         # + voice-over -> data/video/solarskies-demo-voice.mp4
 ```
