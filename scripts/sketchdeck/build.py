@@ -55,8 +55,25 @@ def head(title: str, sub: str) -> str:
     return f'<h1 class="title a1">{title}</h1>\n<div class="rule a1"></div>\n<p class="sub a1">{sub}</p>\n'
 
 
+NAV = ["Context", "Architecture", "Data", "Pipeline", "Scenarios", "Demos", "Governance"]
+GROUP = {"problem": "Context", "why": "Context", "architecture": "Architecture", "choices": "Architecture",
+         "risks": "Architecture", "sources": "Data", "bronze": "Pipeline", "silver": "Pipeline", "gold": "Pipeline",
+         "rejects": "Pipeline", "governance": "Governance", "conclusion": "Governance"}
+
+
+def topbar(sid: str, n: int) -> str:
+    if sid == "title":
+        return ('<div class="tags"><span class="tagp solid">SOLARSKIES</span><span class="tagp">I3 Data Engineering</span>'
+                '<span class="tagp">Projet Data Lakehouse · 15/12/2026</span></div>')
+    g = GROUP.get(sid) or ("Scenarios" if sid.startswith("scen") else "Demos" if sid.startswith("demo") else None)
+    label = g.upper() if g else "ANNEX"
+    kick = " ".join(f"{n:02d}") + " · " + " ".join(label)
+    pills = "".join(f'<span class="pill{" on" if x == g else ""}">{x}</span>' for x in NAV)
+    return f'<p class="kick">{kick}</p><div class="pills">{pills}</div>'
+
+
 def section(sid: str, n: int, body: str, notes: str) -> str:
-    return (f'<section id="{sid}" data-transition="fade">\n{body}\n'
+    return (f'<section id="{sid}" data-transition="fade">\n{topbar(sid, n)}\n{body}\n'
             f'<div class="foot"><p>{FOOT}</p><p>{n:02d}</p></div>\n<aside>{notes}</aside>\n</section>\n')
 
 
@@ -94,7 +111,7 @@ def panel(q: str, title: str, chart: str, sql: str, result: str, limit: str, cls
             f'<div class="chip lim"><p>limit: {limit}</p></div></div>')
 
 
-def versions(steps, w=800, h=230):
+def versions(steps, w=800, h=210):
     """A row of version circles joined by arrows: (label under, text inside, kind) with kind in '', hot, alert."""
     n = len(steps)
     gap = (w - 230) / max(1, n - 1) if n > 1 else 0
@@ -121,6 +138,7 @@ EXTRA_CSS = f"""
 @font-face{{font-family:Kalam;src:url(fonts/kalam-latin-700-normal.woff2) format("woff2");font-weight:700}}
 @font-face{{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2");font-weight:400}}
 @font-face{{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}}
+@font-face{{font-family:Manrope;src:url(fonts/manrope-latin-wght-normal.woff2) format("woff2");font-weight:200 800}}
 section {{ width:1920px; height:1080px; box-sizing:border-box; position:relative; overflow:hidden; page-break-after:always; }}
 aside {{ display:none; }}
 .box .g {{ color:var(--grey); font-size:28px; }} .box.hot .g {{ color:var(--accent); }}
@@ -146,6 +164,30 @@ table.sk td.m {{ font-family:'JetBrains Mono',monospace; font-size:22px; }}
 table.sk td.hl {{ color:var(--accent); font-weight:700; }}
 .demo-cap {{ margin:0; font-size:32px; line-height:1.2; }} .demo-cap .hl {{ color:var(--accent); font-weight:700; }}
 .stamp {{ color:var(--alert); font-weight:700; }}
+/* ---- merged with the previous deck: labels, pills, reading font, dark highlight cards ---- */
+.kick {{ position:absolute; left:128px; top:46px; margin:0; font-family:Manrope,sans-serif; font-size:20px; font-weight:800;
+        letter-spacing:5px; color:var(--accent); white-space:pre; }}
+.pills {{ position:absolute; right:128px; top:40px; display:flex; gap:8px; }}
+.pill {{ font-family:Manrope,sans-serif; font-size:17px; font-weight:600; padding:5px 15px; border-radius:20px; color:#8A8F93;
+        border:2px solid transparent; }}
+.pill.on {{ border-color:var(--ink); color:var(--ink); font-weight:800; }}
+.tags {{ position:absolute; left:128px; top:40px; display:flex; gap:10px; }}
+.tagp {{ font-family:Manrope,sans-serif; border:2px solid var(--ink); border-radius:20px; padding:4px 16px; font-size:18px; font-weight:700; }}
+.tagp.solid {{ background:var(--accent); border-color:var(--accent); color:#fff; }}
+.sub, .cap, .note, .res, .demo-cap, .card p, .rule-row p, .check p, .stat .lbl, .stat .src, .chip p, .badge p,
+table.sk td, .who, .dec-cap, .bub.final p {{ font-family:Manrope,sans-serif; }}
+.sub {{ font-size:38px; font-weight:600; }} .cap {{ font-size:25px; }} .rule-row p, .check p {{ font-size:34px; }}
+.card p {{ font-size:25px; }} .res {{ font-size:30px; font-weight:600; }} .demo-cap {{ font-size:28px; font-weight:600; }}
+.note {{ font-size:29px; }} .chip p, .badge p {{ font-size:28px; font-weight:600; }} .lim p {{ font-size:22px; }}
+.stat .lbl {{ font-size:32px; font-weight:700; }} .stat .src {{ font-size:25px; }}
+.bub.final p {{ font-style:italic; font-weight:600; }}
+.card.hot, .stat.hot {{ background:#141414; border:3px solid #141414; box-shadow:10px 10px 0 var(--accent); }}
+.card.hot h3, .card.hot p, .stat.hot .lbl {{ color:#FFFFFF; }} .card.hot .m, .stat.hot .src {{ color:#C9D3DA; }}
+.stat.hot .big {{ color:#7CC4EE; }}
+.sql {{ background:#141414; color:#E8EEF2; border-radius:10px; padding:8px 14px; font-size:19px; align-self:flex-start; }}
+pre.term {{ margin:14px 0 0; background:#141414; color:#E8EEF2; border-radius:14px; padding:14px 20px;
+           font-family:'JetBrains Mono',monospace; font-size:19px; line-height:1.4; box-shadow:8px 8px 0 var(--accent); white-space:pre; overflow:hidden; }}
+pre.term b {{ color:#7CC4EE; font-weight:600; }}
 """
 
 
@@ -442,10 +484,14 @@ from historical and live data, reliably, historised and auditable?</p></div>
     # 16–18 demos
     d12 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 1</p><p class="qt">Schema evolution</p>
 {versions([("v0", "June|no column", ""), ("✗", "append July|refused", "alert"), ("v1", "schema merge|+ PV_imputed", "hot")])}
-<p class="demo-cap">June rows read <span class="hl">null</span>: 720 / 720</p></div>
+<p class="demo-cap">June rows read <span class="hl">null</span>: 720 / 720</p><pre class="term">append 2026-07 without schema_mode:
+  rejected (SchemaMismatchError)
+with schema_mode='merge': PV_imputed <b>True</b> (v1)</pre></div>
 <div class="qp a3"><p class="qk">DEMO 2</p><p class="qt">Correction by MERGE</p>
 {versions([("B", "Bronze|corr. batch", ""), ("S", "Silver|MERGE", "hot"), ("G", "Gold|April", "")])}
-<p class="demo-cap">1 April 09:00: <span class="hl">477.5 → 429.75 W</span><br>April energy 130.975 → 130.927 kWh</p></div></div>""")
+<p class="demo-cap">1 April 09:00: <span class="hl">477.5 → 429.75 W</span><br>April energy 130.975 → 130.927 kWh</p><pre class="term">silver: MERGE on site_id + ts_utc
+  pv_total_w 477.5 -> <b>429.75</b> (1 row updated)
+history: reason + ticket=DEMO-2</pre></div></div>""")
     S.append(("demos-1", head("Demos 1 and 2", 'A new column, then <span class="hl">a correction</span>') + d12,
               "Demo 1: appending July without schema merge is refused with a SchemaMismatchError, so a silent schema change cannot slip in. With schema "
               "merge, the column is added in version 1 and the 720 June rows read null. Demo 2: the meter re-sends 1 April 09:00 with a corrected value. "
@@ -453,10 +499,14 @@ from historical and live data, reliably, historised and auditable?</p></div>
               "Gold recomputes April. Time travel compares before and after: 477.5 against 429.75 watts, and April's energy 130.975 against 130.927 kWh."))
     d34 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 3</p><p class="qt">GDPR erasure</p>
 {versions([("v0", "24 rows|12 May", ""), ("v1", "DELETE|0 rows", "hot"), ("✗", "VACUUM|v0 gone", "alert")])}
-<p class="demo-cap">Bronze · Silver · Gold, then <span class="hl">erasure register</span></p></div>
+<p class="demo-cap">Bronze · Silver · Gold, then <span class="hl">erasure register</span></p><pre class="term">bronze 24 -> 0 · silver 24 -> 0 · gold 1 -> 0
+VACUUM removed 1 file per table
+version 0 readable: <b>False</b></pre></div>
 <div class="qp a3"><p class="qk">DEMO 4</p><p class="qt">CHECK constraint</p>
 {versions([("v0", "743 rows", ""), ("✗", "−5 W row|refused", "alert"), ("v0", "still 743|no new version", "hot")])}
-<p class="demo-cap">pv_total_w ≥ 0: <span class="hl">no row written</span></p></div></div>""")
+<p class="demo-cap">pv_total_w ≥ 0: <span class="hl">no row written</span></p><pre class="term">append a row with pv_total_w = -5:
+  1 rows failed validation check
+no new version: <b>True</b>; rows 743</pre></div></div>""")
     S.append(("demos-2", head("Demos 3 and 4", 'Erase a day everywhere, <span class="hl">refuse a bad row</span>') + d34,
               "Demo 3, the right to erasure, GDPR article 17. The indoor sensor reveals when someone is in the office, so a request erases 12 May. "
               "DELETE removes the 24 hourly rows from Bronze and Silver and the daily row from Gold, but version 0 still holds them: time travel can read them. "
@@ -464,10 +514,14 @@ from historical and live data, reliably, historised and auditable?</p></div>
               "Demo 4: a CHECK constraint, pv_total_w at least 0. Writing a row with minus 5 watts is refused as a whole: no row is written and no version is created."))
     d56 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 5</p><p class="qt">History and time travel</p>
 {versions([("v0", "744 rows", ""), ("v1", "1,416", ""), ("v2", "2,160", ""), ("v3", "RESTORE|744 rows", "hot")])}
-<p class="demo-cap">read by version or by <span class="hl">timestamp</span></p></div>
+<p class="demo-cap">read by version or by <span class="hl">timestamp</span></p><pre class="term">rows per version: v0 744 · v1 1,416 · v2 2,160
+as of the first timestamp: 744 rows
+RESTORE to v0 -> <b>v3</b>, 744 rows</pre></div>
 <div class="qp a3"><p class="qk">DEMO 6</p><p class="qt">OPTIMIZE + Z-order</p>
 {bars([32, 3], ["before", "after"], w=800, h=300, hot=(1,), fmt="{:d} files", hi=38)}
-<p class="demo-cap">30 micro-batches → <span class="hl">3 files</span>, same data</p></div></div>""")
+<p class="demo-cap">30 micro-batches → <span class="hl">3 files</span>, same data</p><pre class="term">OPTIMIZE z_order(ts_utc, radiation)
+  removed 32, added 3 -> <b>3 files</b>
+same rows and totals: True</pre></div></div>""")
     S.append(("demos-3", head("Demos 5 and 6", 'Read the past, <span class="hl">compact</span> the present') + d56,
               "Demo 5: the transaction log lists every version with its operation and metrics: three writes, 744, 1,416 and 2,160 rows. We read the table "
               "as of a version and as of a timestamp, then RESTORE version 0, which creates version 3. Demo 6: thirty micro-batch appends leave 32 small files. "
