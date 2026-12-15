@@ -187,6 +187,9 @@ table.sk td, .who, .dec-cap, .bub.final p {{ font-family:Manrope,sans-serif; }}
 pre.term {{ margin:14px 0 0; background:#141414; color:#E8EEF2; border-radius:14px; padding:14px 20px;
            font-family:'JetBrains Mono',monospace; font-size:19px; line-height:1.4; box-shadow:8px 8px 0 var(--accent); white-space:pre; overflow:hidden; }}
 pre.term b {{ color:#7CC4EE; font-weight:600; }}
+.demo-row {{ display:grid; grid-template-columns:1.25fr 1fr; gap:48px; margin-top:6px; align-items:start; }}
+.demo-row pre.term {{ margin:0; font-size:21px; }}
+.demo-row .card p {{ font-size:28px; line-height:1.35; }}
 /* ---- title slide ---- */
 .ts {{ position:absolute; left:0; right:0; top:0; bottom:170px; padding:150px 128px 0; display:flex; gap:70px; align-items:flex-start; }}
 .ts-left {{ flex:1; padding-top:40px; }}
@@ -516,51 +519,96 @@ from historical and live data, reliably, historised and auditable?</p></div>
                   + f'<div class="two">{panel(*a[:6], cls="a2")}{panel(*bq[:6], cls="a3")}</div>',
                   a[6] + " " + bq[6]))
 
-    # 16–18 demos
-    d12 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 1</p><p class="qt">Schema evolution</p>
-{versions([("v0", "June|no column", ""), ("✗", "append July|refused", "alert"), ("v1", "schema merge|+ PV_imputed", "hot")])}
-<p class="demo-cap">June rows read <span class="hl">null</span>: 720 / 720</p><pre class="term">append 2026-07 without schema_mode:
-  rejected (SchemaMismatchError)
-with schema_mode='merge': PV_imputed <b>True</b> (v1)</pre></div>
-<div class="qp a3"><p class="qk">DEMO 2</p><p class="qt">Correction by MERGE</p>
-{versions([("B", "Bronze|corr. batch", ""), ("S", "Silver|MERGE", "hot"), ("G", "Gold|April", "")])}
-<p class="demo-cap">1 April 09:00: <span class="hl">477.5 → 429.75 W</span><br>April energy 130.975 → 130.927 kWh</p><pre class="term">silver: MERGE on site_id + ts_utc
-  pv_total_w 477.5 -> <b>429.75</b> (1 row updated)
-history: reason + ticket=DEMO-2</pre></div></div>""")
-    S.append(("demos-1", head("Demos 1 and 2", 'A new column, then <span class="hl">a correction</span>') + d12,
-              "Demo 1: appending July without schema merge is refused with a SchemaMismatchError, so a silent schema change cannot slip in. With schema "
-              "merge, the column is added in version 1 and the 720 June rows read null. Demo 2: the meter re-sends 1 April 09:00 with a corrected value. "
-              "The correction is a batch of its own, appended to Bronze, then MERGEd into Silver on site and time, with a reason and a ticket in the commit. "
-              "Gold recomputes April. Time travel compares before and after: 477.5 against 429.75 watts, and April's energy 130.975 against 130.927 kWh."))
-    d34 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 3</p><p class="qt">GDPR erasure</p>
-{versions([("v0", "24 rows|12 May", ""), ("v1", "DELETE|0 rows", "hot"), ("✗", "VACUUM|v0 gone", "alert")])}
-<p class="demo-cap">Bronze · Silver · Gold, then <span class="hl">erasure register</span></p><pre class="term">bronze 24 -> 0 · silver 24 -> 0 · gold 1 -> 0
-VACUUM removed 1 file per table
-version 0 readable: <b>False</b></pre></div>
-<div class="qp a3"><p class="qk">DEMO 4</p><p class="qt">CHECK constraint</p>
-{versions([("v0", "743 rows", ""), ("✗", "−5 W row|refused", "alert"), ("v0", "still 743|no new version", "hot")])}
-<p class="demo-cap">pv_total_w ≥ 0: <span class="hl">no row written</span></p><pre class="term">append a row with pv_total_w = -5:
-  1 rows failed validation check
-no new version: <b>True</b>; rows 743</pre></div></div>""")
-    S.append(("demos-2", head("Demos 3 and 4", 'Erase a day everywhere, <span class="hl">refuse a bad row</span>') + d34,
-              "Demo 3, the right to erasure, GDPR article 17. The indoor sensor reveals when someone is in the office, so a request erases 12 May. "
-              "DELETE removes the 24 hourly rows from Bronze and Silver and the daily row from Gold, but version 0 still holds them: time travel can read them. "
-              "VACUUM with zero retention removes the old files, after which version 0 can no longer be read. Each erasure is logged in an erasure register. "
-              "Demo 4: a CHECK constraint, pv_total_w at least 0. Writing a row with minus 5 watts is refused as a whole: no row is written and no version is created."))
-    d56 = (f"""<div class="two"><div class="qp a2"><p class="qk">DEMO 5</p><p class="qt">History and time travel</p>
-{versions([("v0", "744 rows", ""), ("v1", "1,416", ""), ("v2", "2,160", ""), ("v3", "RESTORE|744 rows", "hot")])}
-<p class="demo-cap">read by version or by <span class="hl">timestamp</span></p><pre class="term">rows per version: v0 744 · v1 1,416 · v2 2,160
-as of the first timestamp: 744 rows
-RESTORE to v0 -> <b>v3</b>, 744 rows</pre></div>
-<div class="qp a3"><p class="qk">DEMO 6</p><p class="qt">OPTIMIZE + Z-order</p>
-{bars([32, 3], ["before", "after"], w=800, h=300, hot=(1,), fmt="{:d} files", hi=38)}
-<p class="demo-cap">30 micro-batches → <span class="hl">3 files</span>, same data</p><pre class="term">OPTIMIZE z_order(ts_utc, radiation)
-  removed 32, added 3 -> <b>3 files</b>
-same rows and totals: True</pre></div></div>""")
-    S.append(("demos-3", head("Demos 5 and 6", 'Read the past, <span class="hl">compact</span> the present') + d56,
-              "Demo 5: the transaction log lists every version with its operation and metrics: three writes, 744, 1,416 and 2,160 rows. We read the table "
-              "as of a version and as of a timestamp, then RESTORE version 0, which creates version 3. Demo 6: thirty micro-batch appends leave 32 small files. "
-              "OPTIMIZE with a Z-order on time and radiation rewrites them as 3 files, and the rows and totals are the same before and after."))
+    # demos: one slide each (diagram on top, real output left, why it matters right)
+    demos = [
+        ("Schema evolution", 'A new column is <span class="hl">refused unless asked for</span>',
+         [("v0", "June batch|no column", ""), ("✗", "append July|refused", "alert"), ("v1", "schema merge|+ PV_imputed", "hot"),
+          ("null", "June rows|720 / 720", "")],
+         """Demo 1: schema evolution
+  v0 = batch 2026-06
+       PV_imputed in schema: False
+  append 2026-07 without schema_mode:
+       rejected (SchemaMismatchError)
+  append 2026-07 with schema_mode='merge':
+       PV_imputed in schema: <b>True</b> (v1)
+  June rows read PV_imputed = null: <b>720/720</b>""",
+         "Why null, not 0", "Before July nobody recorded whether a value was filled in. Null says unknown; 0 would claim every value was measured.",
+         "Appending the July batch without schema merge is refused with a SchemaMismatchError, so a silent schema change cannot slip into Bronze. "
+         "With schema merge, the new column PV_imputed is added in version 1, and the 720 June rows read null. July has 22 imputed hours. "
+         "We chose null rather than 0 because before July nobody recorded whether a value had been filled in."),
+        ("Correction by MERGE", 'One hour corrected, <span class="hl">audited and compared</span>',
+         [("B", "Bronze|correction batch", ""), ("S", "Silver|MERGE", "hot"), ("G", "Gold|April recomputed", ""),
+          ("⇄", "time travel|v0 vs v1", "")],
+         """Demo 2: correction by MERGE + audit
+  bronze: batch 2026-04-corr appended, v1
+  silver: MERGE on site_id + ts_utc
+    2026-04-01 09:00  pv_total_w
+    477.5 -> <b>429.75</b>  (1 row updated)
+  history: MERGE | ticket=DEMO-2
+  gold: April energy
+    v0 130.975 kWh -> now <b>130.927 kWh</b>""",
+         "Audit trail", "The commit carries the reason and the ticket, and version 0 still holds the old value: nothing is overwritten silently.",
+         "The meter re-sends 1 April at 09:00 with a corrected reading, 10 percent lower. The correction is a batch of its own: it is appended to Bronze, "
+         "cleaned by the same Silver transform and MERGEd into Silver on site and time, with a reason and a ticket in the commit metadata. Gold recomputes April. "
+         "Time travel compares before and after: 477.5 against 429.75 watts for the hour, and 130.975 against 130.927 kWh for the month."),
+        ("GDPR erasure", 'Erased from <span class="hl">every layer</span>, then from the history',
+         [("v0", "12 May|24 rows", ""), ("v1", "DELETE|0 rows", "hot"), ("v0 ?", "still readable|time travel", "alert"),
+          ("✗", "VACUUM|v0 gone", "hot")],
+         """Demo 3: GDPR erasure + VACUUM + register
+           before  after  in v0  v0 after VACUUM
+  bronze       24      0     24  <b>False</b>
+  silver       24      0     24  <b>False</b>
+  gold          1      0      1  <b>False</b>
+  register: 1 request logged for 3 tables""",
+         "DELETE is not erasure", "Old versions keep the rows until VACUUM removes their files. Each erasure is logged in a register (GDPR article 17).",
+         "The indoor sensor sits in an occupied office: its readings reveal when someone is there. An erasure request covers 12 May. "
+         "DELETE removes the 24 hourly rows from Bronze and Silver and the daily row from Gold, but version 0 still holds them: time travel can read them. "
+         "VACUUM with zero retention removes the old files, and version 0 can no longer be read. The request is logged in an erasure register."),
+        ("CHECK constraint", 'A bad row is refused, <span class="hl">and nothing is written</span>',
+         [("v0", "743 rows|pv_total_w ≥ 0", ""), ("−5 W", "append|one bad row", "alert"), ("✗", "write|refused", "alert"),
+          ("v0", "still 743|no new version", "hot")],
+         """Demo 4: CHECK constraint
+  constraint pv_total_non_negative:
+    pv_total_w >= 0
+  append a row with pv_total_w = -5:
+    DeltaError: 1 rows failed
+    validation check
+  no new version: <b>True</b>
+  rows 743 (= 743)""",
+         "Atomicity", "The whole write fails: not one row lands and no version is created, so readers never see half a commit.",
+         "We add a CHECK constraint to the table: pv_total_w must be at least 0. Then we try to append a row with minus 5 watts. "
+         "Delta refuses the whole write: one row failed validation, no row is written and no version is created. The table still has 743 rows."),
+        ("History and time travel", 'Every version is <span class="hl">still there</span>',
+         [("v0", "WRITE|744 rows", ""), ("v1", "WRITE|1,416", ""), ("v2", "WRITE|2,160", ""), ("v3", "RESTORE|744 rows", "hot")],
+         """Demo 5: history + time travel
+  history: v0 WRITE · v1 WRITE · v2 WRITE
+  rows per version:
+    v0 744 · v1 1,416 · v2 2,160
+  as of the timestamp after batch 1:
+    744 rows
+  RESTORE to v0 -> new version <b>v3</b>
+    744 rows""",
+         "The log explains itself", "Each version records its operation and metrics; even RESTORE is a new version, so nothing is lost.",
+         "The transaction log lists every version with its operation and metrics: three writes with 744, 1,416 and 2,160 rows. "
+         "We read the table as of a version and as of a timestamp, then RESTORE version 0, which creates version 3 with 744 rows."),
+        ("OPTIMIZE + Z-order", '32 small files become <span class="hl">3</span>, same data',
+         [("30", "micro-batch|appends", ""), ("32", "small|files", "alert"), ("Z", "OPTIMIZE|z-order", "hot"), ("3", "files|same totals", "hot")],
+         """Demo 6: OPTIMIZE + Z-order
+  30 micro-batch appends over 3 months
+    -> 32 files
+  OPTIMIZE z_order(ts_utc,
+                   solar_radiation_wm2)
+    removed 32, added 3 -> <b>3 files</b>
+  same rows and totals before/after: <b>True</b>""",
+         "Why it matters", "The live stream writes every 5 minutes and leaves many small files; compaction keeps reads fast without changing the data.",
+         "Thirty micro-batch appends over three months leave 32 small files, like the live stream would. OPTIMIZE with a Z-order on time and radiation "
+         "rewrites them as 3 files, one per month, and the rows and totals are the same before and after."),
+    ]
+    for i, (name, sub, steps, out, why_h, why, note) in enumerate(demos, 1):
+        S.append((f"demo-{i}", head(f"Demo {i} · {name}", sub)
+                  + f'<div class="a2" style="margin-top:26px">{versions(steps, w=1660, h=210)}</div>'
+                  + f'<div class="demo-row"><pre class="term a3">{out}</pre>'
+                  + f'<div class="card a4"><h3>{why_h}</h3><p>{why}</p></div></div>', note))
 
     # 19 governance (proof pattern)
     S.append(("governance", head("Governance", 'Every write <span class="hl">leaves a trace</span>')
