@@ -188,6 +188,27 @@ table.sk td, .who, .dec-cap, .bub.final p {{ font-family:Manrope,sans-serif; }}
 pre.term {{ margin:14px 0 0; background:#141414; color:#E8EEF2; border-radius:14px; padding:14px 20px;
            font-family:'JetBrains Mono',monospace; font-size:19px; line-height:1.4; box-shadow:8px 8px 0 var(--accent); white-space:pre; overflow:hidden; }}
 pre.term b {{ color:#7CC4EE; font-weight:600; }}
+/* ---- title slide ---- */
+.ts {{ position:absolute; left:0; right:0; top:0; bottom:170px; padding:150px 128px 0; display:flex; gap:70px; align-items:flex-start; }}
+.ts-left {{ flex:1; padding-top:40px; }}
+.ts-kick {{ margin:0; font-family:Manrope,sans-serif; font-size:22px; font-weight:800; letter-spacing:6px; color:var(--accent); }}
+.ts-title {{ margin:10px 0 0; font-family:Kalam,cursive; font-weight:700; font-size:190px; line-height:1; color:var(--title); }}
+.ts-title span {{ color:var(--accent); }}
+.ts-pitch {{ margin:34px 0 0; width:820px; font-family:Manrope,sans-serif; font-size:36px; line-height:1.35; font-weight:500; }}
+.ts-pitch .hl {{ color:var(--accent); font-weight:700; }}
+.ts-team {{ display:flex; gap:44px; margin-top:54px; }}
+.tm {{ display:flex; align-items:center; gap:20px; }}
+.tm .ring {{ width:104px; height:104px; border-radius:50%; border:4px solid var(--accent); background:#fff; box-shadow:0 0 0 8px var(--accent-fill);
+            display:flex; align-items:center; justify-content:center; font-family:Kalam,cursive; font-weight:700; font-size:42px; color:var(--title); }}
+.tm b {{ display:block; font-family:Manrope,sans-serif; font-size:28px; font-weight:800; white-space:nowrap; }}
+.ts-meta {{ margin:44px 0 0; font-family:Manrope,sans-serif; font-size:23px; color:var(--grey); padding-top:18px; border-top:2px dashed var(--line); width:860px; }}
+.tm p {{ margin:4px 0 0; font-family:Manrope,sans-serif; font-size:21px; color:var(--grey); }}
+.ts-card {{ width:740px; margin-top:24px; background:#fff; border:3px solid var(--ink); border-radius:28px; padding:30px 40px 26px;
+           box-shadow:14px 14px 0 var(--accent); }}
+.ts-stats {{ display:grid; grid-template-columns:repeat(3,1fr); border-top:2px dashed var(--line); margin-top:8px; padding-top:18px; }}
+.ts-stats div {{ text-align:center; }} .ts-stats b {{ display:block; font-family:Kalam,cursive; font-size:54px; line-height:1; }}
+.ts-stats span {{ font-family:Manrope,sans-serif; font-size:21px; color:var(--grey); }}
+.ts-stats .on b {{ color:var(--accent); }}
 """
 
 
@@ -195,30 +216,45 @@ pre.term b {{ color:#7CC4EE; font-weight:600; }}
 def slides() -> list[tuple[str, str, str]]:
     S = []
 
-    # 01 title (brain pattern)
-    hero = f"""<svg width="1660" height="380" viewBox="0 0 1660 380" aria-label="A sun above a tilted solar panel; a dashed arrow labelled every hour goes to three stacked tables Bronze, Silver, Gold">
-<circle cx="120" cy="80" r="46" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
-<g stroke="{INK}" stroke-width="3" stroke-linecap="round">
-<line x1="120" y1="8" x2="120" y2="22"/><line x1="120" y1="138" x2="120" y2="152"/><line x1="48" y1="80" x2="62" y2="80"/><line x1="178" y1="80" x2="192" y2="80"/>
-<line x1="69" y1="29" x2="79" y2="39"/><line x1="161" y1="121" x2="171" y2="131"/><line x1="69" y1="131" x2="79" y2="121"/><line x1="161" y1="39" x2="171" y2="29"/></g>
-<path d="M60 330 L180 190 L420 190 L300 330 Z" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
-<g stroke="{SOFT}" stroke-width="2"><line x1="100" y1="283" x2="340" y2="283"/><line x1="140" y1="237" x2="380" y2="237"/>
-<line x1="140" y1="330" x2="260" y2="190"/><line x1="220" y1="330" x2="340" y2="190"/></g>
-<line x1="240" y1="330" x2="240" y2="372" stroke="{INK}" stroke-width="3"/><line x1="190" y1="372" x2="290" y2="372" stroke="{INK}" stroke-width="3"/>
-<text x="440" y="300" font-family="{K}" font-size="30" fill="{SOFT}">1 kWp · Sfax</text>
-<line x1="600" y1="200" x2="1050" y2="200" stroke="{INK}" stroke-width="3" stroke-dasharray="10 10"/>
-<path d="M1038 190 L1054 200 L1038 210" stroke="{INK}" stroke-width="3" fill="none"/>
-<text x="690" y="176" font-family="{K}" font-size="30" fill="{GREY}">every hour · 8 months + live</text>
-<rect x="1100" y="40" width="500" height="92" rx="18" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
-<text x="1350" y="98" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{INK}">Bronze · raw</text>
-<rect x="1100" y="150" width="500" height="92" rx="18" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>
-<text x="1350" y="208" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{INK}">Silver · clean</text>
-<rect x="1100" y="260" width="500" height="92" rx="18" fill="{ACC_FILL}" stroke="{ACC}" stroke-width="5"/>
-<text x="1350" y="318" text-anchor="middle" font-family="{K}" font-weight="700" font-size="40" fill="{ACC}">Gold · answers</text>
-</svg>"""
-    S.append(("title", head("SolarSkies", f'A data lakehouse for the <span class="hl">solar plant</span> of the Faculty of Sciences of Sfax')
-              + f'<div class="hero a2" style="height:380px">{hero}</div>'
-              + f'<p class="cap pipe-cap a3">{TEAM} · I3 Data Engineering · 15/12/2026</p>',
+    # 01 title: split layout, text left, framed sketch right
+    def cyl(x, y, w, h, label, hot=False):
+        st, fill, col = (ACC, ACC_FILL, ACC) if hot else (INK, "#FFFFFF", INK)
+        sw = 5 if hot else 3
+        return (f'<path d="M{x} {y} L{x} {y + h} A{w / 2} 18 0 0 0 {x + w} {y + h} L{x + w} {y}" fill="{fill}" stroke="{st}" stroke-width="{sw}"/>'
+                f'<ellipse cx="{x + w / 2}" cy="{y}" rx="{w / 2}" ry="18" fill="{fill}" stroke="{st}" stroke-width="{sw}"/>'
+                f'<text x="{x + w / 2}" y="{y + h / 2 + 22}" text-anchor="middle" font-family="{K}" font-weight="700" font-size="38" fill="{col}">{label}</text>')
+    art = (f'<svg width="660" height="470" viewBox="0 0 660 470" aria-label="A sun above a tilted solar panel; a dashed arrow labelled every hour flows into three stacked tables: Bronze, Silver and Gold">'
+           f'<circle cx="92" cy="78" r="38" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>'
+           f'<g stroke="{INK}" stroke-width="3" stroke-linecap="round">'
+           f'<line x1="92" y1="18" x2="92" y2="30"/><line x1="92" y1="126" x2="92" y2="138"/><line x1="32" y1="78" x2="44" y2="78"/><line x1="140" y1="78" x2="152" y2="78"/>'
+           f'<line x1="50" y1="36" x2="58" y2="44"/><line x1="126" y1="112" x2="134" y2="120"/><line x1="50" y1="120" x2="58" y2="112"/><line x1="126" y1="44" x2="134" y2="36"/></g>'
+           f'<path d="M40 330 L130 210 L330 210 L240 330 Z" fill="#FFFFFF" stroke="{INK}" stroke-width="3"/>'
+           f'<g stroke="{SOFT}" stroke-width="2"><line x1="70" y1="290" x2="270" y2="290"/><line x1="100" y1="250" x2="300" y2="250"/>'
+           f'<line x1="107" y1="330" x2="197" y2="210"/><line x1="173" y1="330" x2="263" y2="210"/></g>'
+           f'<line x1="185" y1="330" x2="185" y2="372" stroke="{INK}" stroke-width="3"/><line x1="140" y1="372" x2="230" y2="372" stroke="{INK}" stroke-width="3"/>'
+           f'<text x="185" y="420" text-anchor="middle" font-family="{K}" font-size="28" fill="{SOFT}">1 kWp · Sfax</text>'
+           f'<path d="M250 160 C330 120 360 120 400 150" fill="none" stroke="{INK}" stroke-width="3" stroke-dasharray="9 8"/>'
+           f'<path d="M386 140 L402 152 L384 158" fill="none" stroke="{INK}" stroke-width="3"/>'
+           f'<text x="300" y="112" text-anchor="middle" font-family="{K}" font-size="26" fill="{GREY}">every hour</text>'
+           + cyl(410, 60, 220, 70, "Bronze") + cyl(410, 200, 220, 70, "Silver") + cyl(410, 340, 220, 70, "Gold", hot=True)
+           + f'<line x1="520" y1="150" x2="520" y2="178" stroke="{INK}" stroke-width="3"/><path d="M512 170 L520 182 L528 170" fill="none" stroke="{INK}" stroke-width="3"/>'
+           + f'<line x1="520" y1="290" x2="520" y2="318" stroke="{INK}" stroke-width="3"/><path d="M512 310 L520 322 L528 310" fill="none" stroke="{INK}" stroke-width="3"/>'
+           + "</svg>")
+    members = "".join(
+        f'<div class="tm"><div class="ring"><span>{n.split()[0][0]}{n.split()[-1][0]}</span></div><div><b>{n}</b></div></div>'
+        for n in TEAM.split(" · "))
+    S.append(("title", f"""<div class="ts">
+<div class="ts-left">
+<p class="ts-kick a1">DATA LAKEHOUSE · SOLAR MONITORING</p>
+<h1 class="ts-title a1">Solar<span>Skies</span></h1>
+<div class="rule a1" style="width:640px"></div>
+<p class="ts-pitch a2">Eight months of a solar plant in Sfax, turned into <span class="hl">versioned, quality-checked</span> tables and answers.</p>
+<div class="ts-team a3">{members}</div>
+<p class="ts-meta a3">Faculty of Sciences of Sfax · I3 Data Engineering · December 2026</p>
+</div>
+<div class="ts-card a2">{art}
+<div class="ts-stats"><div><b>5,832</b><span>hourly rows</span></div><div><b>8 + live</b><span>batches · API</span></div><div class="on"><b>79</b><span>tests pass</span></div></div>
+</div></div>""",
               "SolarSkies is our data lakehouse for the 1 kWp solar plant of the Faculty of Sciences of Sfax. "
               "Hourly production, weather and air-quality data, eight months of it, plus a live feed from the inverter, "
               "go through three layers of Delta tables: Bronze keeps the raw batches, Silver cleans and checks them, "
