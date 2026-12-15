@@ -36,8 +36,8 @@ Supporting documents: [data dictionary](docs/data-dictionary.md) · [business qu
 | `scripts/stream.sh`, `scripts/sungrow_probe.py`, `scripts/sungrow_oauth.py` | run the live stream; check API access |
 | `deliverables/` | the three deliverables |
 
-The source CSV files (`data/raw/`) are not in the repository: the plant data is not public. Section 4.4 of
-the installation guide says where to put them.
+The source data comes from the solar station of the Faculty of Sciences of Sfax and is not in the repository:
+we cannot publish it on GitHub. [deliverables/DATA.md](deliverables/DATA.md) explains how to request it and where to put it.
 
 ## Quick start
 
