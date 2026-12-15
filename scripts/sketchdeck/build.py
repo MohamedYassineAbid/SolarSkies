@@ -187,9 +187,13 @@ table.sk td, .who, .dec-cap, .bub.final p {{ font-family:Manrope,sans-serif; }}
 pre.term {{ margin:14px 0 0; background:#141414; color:#E8EEF2; border-radius:14px; padding:14px 20px;
            font-family:'JetBrains Mono',monospace; font-size:19px; line-height:1.4; box-shadow:8px 8px 0 var(--accent); white-space:pre; overflow:hidden; }}
 pre.term b {{ color:#7CC4EE; font-weight:600; }}
-.demo-row {{ display:grid; grid-template-columns:1.25fr 1fr; gap:48px; margin-top:6px; align-items:start; }}
-.demo-row pre.term {{ margin:0; font-size:21px; }}
-.demo-row .card p {{ font-size:28px; line-height:1.35; }}
+.demo-row {{ display:grid; grid-template-columns:1.12fr 1fr; gap:36px; margin-top:4px; align-items:start; }}
+.demo-row pre.term {{ margin:0; font-size:17px; line-height:1.38; padding:12px 18px; }}
+pre.term .c {{ color:#8FA3B0; }}
+.blk {{ margin:0 0 8px; font-family:Manrope,sans-serif; font-size:19px; font-weight:800; letter-spacing:3px; color:var(--accent); }}
+.blk span {{ font-family:'JetBrains Mono',monospace; font-weight:400; letter-spacing:0; color:var(--grey); font-size:17px; }}
+.why {{ margin:16px 0 0; font-family:Manrope,sans-serif; font-size:25px; line-height:1.3; color:var(--soft); }}
+.why b {{ color:var(--ink); }}
 /* ---- title slide ---- */
 .ts {{ position:absolute; left:0; right:0; top:0; bottom:170px; padding:150px 128px 0; display:flex; gap:70px; align-items:flex-start; }}
 .ts-left {{ flex:1; padding-top:40px; }}
@@ -604,11 +608,79 @@ from historical and live data, reliably, historised and auditable?</p></div>
          "Thirty micro-batch appends over three months leave 32 small files, like the live stream would. OPTIMIZE with a Z-order on time and radiation "
          "rewrites them as 3 files, one per month, and the rows and totals are the same before and after."),
     ]
+    how = [
+        ("demo_1_schema_evolution.py", """# 1. June batch: no PV_imputed column
+write_deltalake(uri, june)
+# 2. July without schema evolution: refused
+write_deltalake(uri, july, mode="append")
+#    -> SchemaMismatchError
+# 3. July with schema evolution
+write_deltalake(uri, july, mode="append",
+                schema_mode="merge")"""),
+        ("demo_2_merge_correction.py", """# 1. Bronze: append the correction batch
+write_deltalake(bronze, correction, mode="append")
+# 2. Silver: same transform, MERGE on the key
+fixed, bad, _ = silver.transform(bronze_all, batches=[BATCH])
+silver_dt.merge(source=fixed, predicate=
+    "t.site_id = s.site_id AND t.ts_utc = s.ts_utc",
+    commit_properties=CommitProperties(custom_metadata=
+        {"reason": REASON, "ticket": "DEMO-2"}),
+).when_matched_update_all().execute()
+# 3. Gold: overwrite April only
+write_deltalake(gold, april, mode="overwrite",
+                predicate="month = '2026-04'")"""),
+        ("demo_3_gdpr_vacuum.py", """for layer in (bronze, silver, gold):
+    dt.delete("CAST(ts_local AS DATE) = '2026-05-12'",
+        commit_properties=CommitProperties(custom_metadata=
+            {"reason": "GDPR erasure request", "ticket": "DEMO-3"}))
+    DeltaTable(uri, version=0)     # still readable
+    dt.vacuum(retention_hours=0, dry_run=False,
+              enforce_retention_duration=False)
+    DeltaTable(uri, version=0)     # FileNotFoundError
+# one row per table in the register
+write_deltalake(register, rows, mode="append")"""),
+        ("demo_4_check_constraint.py", """# 1. add the constraint to the table
+dt.alter.add_constraint(
+    {"pv_total_non_negative": "pv_total_w >= 0"})
+# 2. try to append one bad row
+bad[0]["pv_total_w"] = -5.0
+write_deltalake(uri, pa.Table.from_pylist(bad),
+                mode="append")
+#    -> DeltaError: 1 rows failed validation check
+dt.version()      # unchanged: no new version"""),
+        ("demo_5_time_travel.py", """for b in BATCHES[:3]:            # 3 writes: v0, v1, v2
+    load_batch(b, uri=uri)
+dt.history()                     # version, operation, metrics
+DeltaTable(uri, version=1)       # read by version
+dt.load_as_version(timestamp)    # read by timestamp
+dt.restore(0)                    # a new version, v3"""),
+        ("demo_6_optimize_zorder.py", """for i in range(30):              # 30 micro-batches
+    write_deltalake(uri, data.slice(i * size, size),
+        mode="append", partition_by=["month"])
+len(dt.file_uris())              # 32 small files
+dt.optimize.z_order(["ts_utc", "solar_radiation_wm2"])
+len(dt.file_uris())              # 3 files"""),
+    ]
+
+    def code(src: str) -> str:
+        import html as _h
+        out = []
+        for line in src.split("\n"):
+            e = _h.escape(line, quote=False)
+            if "#" in e:
+                i = e.index("#")
+                e = e[:i] + f'<span class="c">{e[i:]}</span>'
+            out.append(e)
+        return "\n".join(out)
+
     for i, (name, sub, steps, out, why_h, why, note) in enumerate(demos, 1):
+        f, src = how[i - 1]
         S.append((f"demo-{i}", head(f"Demo {i} · {name}", sub)
-                  + f'<div class="a2" style="margin-top:26px">{versions(steps, w=1660, h=210)}</div>'
-                  + f'<div class="demo-row"><pre class="term a3">{out}</pre>'
-                  + f'<div class="card a4"><h3>{why_h}</h3><p>{why}</p></div></div>', note))
+                  + f'<div class="a2" style="margin-top:6px">{versions(steps, w=1660, h=200)}</div>'
+                  + f'<div class="demo-row"><div class="a3"><p class="blk">HOW · <span>src/solarskies/demos/{f}</span></p>'
+                  + f'<pre class="term code">{code(src)}</pre></div>'
+                  + f'<div class="a3"><p class="blk">RESULT · <span>python -m solarskies.demos {i}</span></p><pre class="term">{out}</pre></div></div>'
+                  + f'<p class="why a4"><b>{why_h}.</b> {why}</p>', note))
 
     # 19 governance (proof pattern)
     S.append(("governance", head("Governance", 'Every write <span class="hl">leaves a trace</span>')
