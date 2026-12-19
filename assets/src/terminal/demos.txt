@@ -1,0 +1,16 @@
+Demo 3: GDPR erasure in every layer + VACUUM + register
+  bronze erase 2026-05-12: 24 rows -> 0; version 0 still holds 24; VACUUM removed 1 file(s); v0 readable: False
+  silver erase 2026-05-12: 24 rows -> 0; version 0 still holds 24; VACUUM removed 1 file(s); v0 readable: False
+  gold   erase 2026-05-12:  1 rows -> 0; version 0 still holds 1; VACUUM removed 1 file(s); v0 readable: False
+  register: request 387399a9 logged for 3 tables in demo/erasure_register (3 rows in total)
+
+Demo 4: CHECK constraint
+  table configuration: {'delta.constraints.pv_total_non_negative': 'pv_total_w >= 0'}
+  append a row with pv_total_w = -5: DeltaError: Generic DeltaTable error: External error: Invalid data found: 1 rows failed validation check.
+  no new version: True; rows 743 (= 743)
+
+Demo 5: history + time travel
+  history: [(0, 'WRITE'), (1, 'WRITE'), (2, 'WRITE')]
+  rows per version: {0: 744, 1: 1416, 2: 2160}
+  as of the timestamp after the first batch: 744 rows
+  RESTORE to v0 -> new version 3 (RESTORE), 744 rows

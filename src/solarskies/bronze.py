@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
@@ -45,6 +45,7 @@ def with_metadata(table: pa.Table, b: Batch, ingested_at: datetime) -> pa.Table:
         .append_column("_source_file", pa.array([b.source_file] * n, pa.string()))
         .append_column("_ingested_at", pa.array([ingested_at] * n, pa.timestamp("us", tz="UTC")))
         .append_column("_schema_version", pa.array([b.schema_version] * n, pa.int8()))
+        .append_column("_site_id", pa.array([b.site_id] * n, pa.string()))
     )
 
 
@@ -72,7 +73,7 @@ def load_batch(
         dt = DeltaTable(uri, storage_options=opts)
         return LoadResult(b.batch_id, "skipped", 0, dt.version())
 
-    data = with_metadata(read_batch(b), b, ingested_at or datetime.now(timezone.utc))
+    data = with_metadata(read_batch(b), b, ingested_at or datetime.now(UTC))
     if already:
         write_deltalake(
             uri, data, mode="overwrite", predicate=f"{PARTITION} = '{b.batch_id}'",

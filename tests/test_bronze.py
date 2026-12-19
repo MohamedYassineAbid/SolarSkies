@@ -53,7 +53,7 @@ def test_bronze_partitioned_by_batch(full):
 def test_bronze_metadata_columns(full):
     _, _, dt = full
     t = dt.to_pyarrow_table()
-    for col in ["_batch_id", "_source_file", "_ingested_at", "_schema_version"]:
+    for col in ["_batch_id", "_source_file", "_ingested_at", "_schema_version", "_site_id"]:
         assert t.column(col).null_count == 0, col
     jul = t.filter(pc.equal(t.column(PARTITION), "2026-07"))
     assert set(jul.column("_source_file").to_pylist()) == {"after_ays/merged_2026-07.csv"}
@@ -67,10 +67,16 @@ def test_bronze_schema_evolution(full, settings):
     new = t.filter(pc.greater_equal(t.column(PARTITION), "2026-07"))
     assert old.column("PV_imputed").null_count == old.num_rows
     assert new.column("PV_imputed").null_count == 0
-    assert pc.sum(new.column("PV_imputed")).as_py() == 37
     # version 5 (after 2026-06) did not have the column yet
     v5 = DeltaTable(uri, version=5, storage_options=settings.storage_options)
     assert "PV_imputed" not in v5.schema().to_arrow().names
+
+
+@pytest.mark.realdata
+def test_bronze_imputed_hours_real(full):
+    _, _, dt = full
+    t = dt.to_pyarrow_table()
+    assert pc.sum(t.filter(pc.greater_equal(t.column(PARTITION), "2026-07")).column("PV_imputed")).as_py() == 37
 
 
 def test_bronze_idempotent(uri, settings):

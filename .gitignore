@@ -16,6 +16,7 @@ OVERVIEW.md
 agent.md
 plan.md
 architecture.md
+ROADMAP.md
 docs/logos/
 docs/slides.md
 docs/video-script.md
@@ -27,3 +28,4 @@ docs/install-guide.pdf
 
 # assembled page, rebuilt by scripts/sketchdeck/build.py
 scripts/sketchdeck/deck.html
+docs/lineage.openlineage.jsonl
